@@ -283,13 +283,14 @@ def _short_chain(kind: str, text: str, line_text: str) -> bool:
     operator = SHORT_CHAIN_OPERATOR_BY_KIND.get(kind)
     if operator is None:
         return False
-    return (text.count(operator) < SHORT_CHAIN_OPERATORS
-            and len(line_text) < SHORT_CHAIN_CHARS)
+    links = _split_links(text) if kind == "exponent" else None
+    count = len(links) - 1 if links is not None else text.count(operator)
+    return count < SHORT_CHAIN_OPERATORS and len(line_text) < SHORT_CHAIN_CHARS
 
 
 def _first_token(text: str) -> str:
     stripped = text.lstrip()
-    for operator in ("<-", "<<"):
+    for operator in ("<-", "<=", "<<"):
         if stripped.startswith(operator):
             return operator
     return stripped[:1] if stripped else ""
@@ -357,7 +358,7 @@ def _check_product(statement: _Statement, body: Sequence[_Code], path: str,
     head = body[0]
     found: List[Violation] = []
     token = _first_token(head.stripped)
-    if (head.stripped.startswith("Oneof") or token in ("|", "*", "<-", "<<")
+    if (head.stripped.startswith("Oneof") or token in ("|", "*", "<-", "<=", "<<")
             or head.stripped.startswith("$")):
         found.append(Violation(path, head.number, head.indent + 1, "product-head",
                                "a product statement must be led by `Object`, "
@@ -380,11 +381,12 @@ def _check_exponent(statement: _Statement, body: Sequence[_Code], path: str,
     if statement.inline is not None or not body:
         return []
     result = body[0]
-    if _first_token(result.stripped) == "<-":
+    if _first_token(result.stripped) in ("<-", "<="):
         return [Violation(path, result.number, result.indent + 1, "exponent-result",
                           "an exponent statement is missing its result type")]
     arrows = [code for code in body
-              if _first_token(code.stripped) == "<-" and code.indent == INDENT]
+              if _first_token(code.stripped) in ("<-", "<=")
+              and code.indent == INDENT]
     if not arrows:
         return []
     if result.indent != arrows[0].indent + 3:
@@ -1085,6 +1087,23 @@ def _member_content(code: _Code, operator: str) -> str:
     return code.stripped[len(operator):].strip()
 
 
+def _split_links(text: str) -> List[Tuple[str, str]]:
+    """Split at the top-level `<-` / `<=` links: [(the piece, the link before it)].
+
+    The first piece is the result and carries no link; each later piece carries
+    the `<-` or `<=` it stood behind. The order is the order in the source.
+    """
+    links: List[Tuple[str, str]] = []
+    for index, piece in enumerate(_split_top_level(text, "<-")):
+        pieces = _split_top_level(piece, "<=")
+        if index:
+            links.append((pieces[0], "<-"))
+        else:
+            links.append((pieces[0], ""))
+        links.extend((part, "<=") for part in pieces[1:])
+    return links
+
+
 def _inline_elements(kind: str, inline: str):
     """(head, [(content, comment)]) for an inline statement body, or None."""
     if kind == "sum":
@@ -1103,10 +1122,10 @@ def _inline_elements(kind: str, inline: str):
             head = "Object"
         return head, members
     if kind == "exponent":
-        parts = _split_top_level(inline, "<-")
-        if len(parts) < 2:
+        links = _split_links(inline)
+        if len(links) < 2:
             return None
-        return parts[0], [(part, "") for part in parts[1:]]
+        return links[0][0], [(content, "", link) for content, link in links[1:]]
     if kind == "partial":
         parts = _split_top_level(inline, "<<")
         if len(parts) < 2:
@@ -1120,8 +1139,11 @@ def _chain_fold_codes(kind: str, body: Sequence[_Code]) -> List[_Code]:
     operator = CHAIN_OPERATOR_BY_KIND.get(kind)
     if operator is None:
         return []
-    counts = [(code, len(_split_top_level(code.stripped, operator)) - 1)
-              for code in body]
+    if kind == "exponent":
+        counts = [(code, len(_split_links(code.stripped)) - 1) for code in body]
+    else:
+        counts = [(code, len(_split_top_level(code.stripped, operator)) - 1)
+                  for code in body]
     total = sum(count for _code, count in counts)
     if total < 2:
         return []
@@ -1175,7 +1197,25 @@ def _block_elements(kind: str, body: Sequence[_Code], folded=()):
             members = [(head_text, head.comment)] + members
             return "Object", "", members
         return head_text, head.comment, members
-    operator = "<-" if kind == "exponent" else "<<"
+    if kind == "exponent":
+        links = _split_links(head.stripped)
+        if len(links) >= 2:
+            result = links[0][0]
+            members = [(content, "", link) for content, link in links[1:]]
+        else:
+            result = head.stripped
+            members = []
+        for code in body[1:]:
+            if code.index in split:
+                pieces = _split_links(code.stripped)
+                for position, (content, link) in enumerate(pieces[1:]):
+                    comment = code.comment if position == len(pieces) - 2 else ""
+                    members.append((content, comment, link))
+            else:
+                link = _first_token(code.stripped) or "<-"
+                members.append((_member_content(code, link), code.comment, link))
+        return result, head.comment, members
+    operator = "<<"
     parts = _split_top_level(head.stripped, operator)
     members = []
     if len(parts) >= 2:
@@ -1190,26 +1230,24 @@ def _block_elements(kind: str, body: Sequence[_Code], folded=()):
 def _render(kind: str, head: str, head_comment: str,
             members: Sequence[Tuple[str, str]]) -> List[str]:
     if kind == "sum":
-        prefix = "  | "
         first = "    Oneof"
     elif kind == "product":
-        prefix = "  * "
         first = "    " + head
-    elif kind == "exponent":
-        prefix = "  <- "
-        first = "     " + head
     else:
-        prefix = "  << "
         first = "     " + head
     if head_comment:
         first = first + "  " + head_comment
+    default = {"sum": "|", "product": "*", "exponent": "<-", "partial": "<<"}[kind]
+    prefixes = ["  " + (member[2] if len(member) > 2 else default) + " "
+                for member in members]
     lines = [first]
-    commented = [prefix + content for content, comment in members if comment]
+    commented = [prefixes[index] + member[0]
+                 for index, member in enumerate(members) if member[1]]
     column = max((len(line) for line in commented), default=0) + 2
-    for content, comment in members:
-        line = prefix + content
-        if comment:
-            line = line + " " * (column - len(line)) + comment
+    for index, member in enumerate(members):
+        line = prefixes[index] + member[0]
+        if member[1]:
+            line = line + " " * (column - len(line)) + member[1]
         lines.append(line)
     return lines
 
@@ -1231,11 +1269,11 @@ def _fix_statement_prefixes(lines: Sequence[_Line],
             return None
     elif kind == "product":
         if (stripped.startswith("$") or stripped == "Oneof"
-                or stripped.startswith(("|", "*", "<-", "<<"))):
+                or stripped.startswith(("|", "*", "<-", "<=", "<<"))):
             return None
         head_column = 4
     else:
-        if stripped.startswith(("|", "*", "<-", "<<")) or stripped == "Oneof":
+        if stripped.startswith(("|", "*", "<-", "<=", "<<")) or stripped == "Oneof":
             return None
         head_column = 5
     if kind in ("sum", "product"):
@@ -1361,7 +1399,7 @@ def _block_columns(lines: Sequence[_Line], open_index: int, base: int,
     is_product = bool(tokens & {"|", "*"})
     opening = _scan_line(lines[open_index].text)[0].rstrip()
     before = opening[:-1].strip() if opening.endswith("(") else ""
-    if before in ("<-", "<<", "*", "|") and is_product:
+    if before in ("<-", "<=", "<<", "*", "|") and is_product:
         column = _expression_base(lines[open_index].text)
         return column, column + INDENT, column
     return base + INDENT, base + (4 if is_product else 5), base
@@ -1541,7 +1579,7 @@ def _reindented_lines(lines: Sequence[_Line], open_index: int, base: int,
         tokens.add(token)
     if not members:
         return None
-    if not tokens <= {"|", "*"} and not tokens <= {"<-", "<<"}:
+    if not tokens <= {"|", "*"} and not tokens <= {"<-", "<=", "<<"}:
         return None
     if tokens <= {"|"} and head != "Oneof":
         # a sum block is led by `Oneof`: the line standing first is a member

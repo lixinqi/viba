@@ -181,10 +181,14 @@ def run() -> None:
                  "chain_indent_pipe.viba", "chain_indent_star.viba",
                  "chain_indent_arrow.viba", "chain_indent_lshift.viba",
                  "exponent_result.viba", "partial_function.viba",
-                 "field_comments.viba"):
+                 "pure_chain.viba", "field_comments.viba"):
         check(lint_source(fixed(name), "fixed.viba") == [],
               f"the fixer lays out {name}")
 
+    check("<= $b str" in fixed("pure_chain.viba"),
+          "a key link keeps its `<=` when the chain folds")
+    check("  <- $a int" in fixed("pure_chain.viba"),
+          "an ordinary link keeps its `<-` beside the key links")
     document = (CASES / "document.viba.md").read_text()
     fixed_document = fix_markdown(document)
     check(lint_markdown(fixed_document, "fixed.viba.md") == [],
