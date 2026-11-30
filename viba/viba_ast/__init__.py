@@ -25,6 +25,7 @@ from viba.viba_ast.nodes import (
     Sum,
     Product,
     Exponent,
+    PureExponent,
     Partial,
     Tagged,
     Member,
@@ -41,14 +42,16 @@ from viba.viba_ast.nodes import (
     SumChain,
     ProductChain,
     ExponentChain,
+    PureExponentChain,
 )
 from viba.viba_ast.chain import convert_to_chain_style, convert_from_chain_style
 from viba.viba_ast.unparse import unparse_module
 __all__ = [
     "AST", "Module", "TypeDefinition", "GenericDefinition", "Import", "Pattern",
-    "Sum", "Product", "Exponent", "Partial", "Tagged", "Member", "MemberTaken",
+    "Sum", "Product", "Exponent", "PureExponent", "Partial", "Tagged", "Member", "MemberTaken",
     "TypeApp", "Tuple", "TypeRef", "Constant", "Nil", "Never", "Any", "Ellipsis",
     "HintBlock", "SumChain", "ProductChain", "ExponentChain",
+    "PureExponentChain",
     "parse", "unparse", "unparse_type", "canonical", "dump", "source_path",
     "convert_to_chain_style", "convert_from_chain_style",
     "iter_child_nodes", "walk", "NodeVisitor", "NodeTransformer",

@@ -5,11 +5,11 @@ canonicalization, dump and visitors all work on this single hierarchy.
 
 Composite nodes:
     Module, TypeDefinition, GenericDefinition, Sum, Product, Exponent,
-    Tagged, MemberTaken, TypeApp, Tuple
+    PureExponent, Tagged, MemberTaken, TypeApp, Tuple
 Atomic nodes:
     TypeRef, Constant, Nil, Never, Ellipsis, HintBlock
 Canonical (chain-style) nodes, produced by convert_to_chain_style:
-    SumChain, ProductChain, ExponentChain
+    SumChain, ProductChain, ExponentChain, PureExponentChain
 """
 
 from typing import Any
@@ -74,6 +74,15 @@ class Exponent(AST):
     """result <- argument (function type)"""
 
     _fields = ("result", "argument")
+
+
+class PureExponent(Exponent):
+    """result <= argument: the function type with a key argument.
+
+    The same shape as Exponent, and read as one everywhere; what the class adds
+    is the mark that the result depends only on this argument
+    (`A <- B <= C` is a pure function of C).
+    """
 
 
 class Partial(AST):
@@ -218,3 +227,15 @@ class ExponentChain(AST):
     """
 
     _fields = ("elements",)
+
+
+class PureExponentChain(ExponentChain):
+    """Canonical main chain of a function that has key arguments.
+
+    `elements` is ExponentChain's: the result first, then the arguments in the
+    order they stand. `keys` holds the indexes in `elements` whose link was `<=`;
+    the other arguments are `<-` and the result does not depend on them. A chain
+    with no `<=` is an ExponentChain.
+    """
+
+    _fields = ("elements", "keys")

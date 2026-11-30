@@ -25,6 +25,7 @@ from viba.viba_ast.nodes import (
     Sum,
     Product,
     Exponent,
+    PureExponent,
     Partial,
     Tagged,
     Member,
@@ -59,6 +60,7 @@ tokens = (
     "SUM_OP",  # |
     "PROD_OP",  # *
     "EXP_OP",  # <-
+    "PURE_EXP_OP",  # <=
     "APPLY_OP",  # <<
     "IMPORT",  # import
     "AS",  # as
@@ -84,6 +86,7 @@ t_PROD_OP = r"\*"
 # `<<` is listed first: PLY takes same-length tokens in definition order.
 t_APPLY_OP = r"<<"  
 t_EXP_OP = r"<-"
+t_PURE_EXP_OP = r"<="
 t_LBRACKET = r"\["
 t_RBRACKET = r"\]"
 t_LPAREN = r"\("
@@ -395,9 +398,12 @@ def p_product_expr(p):
 
 def p_exponent_expr(p):
     """exponent_expr : exponent_expr EXP_OP unary_expr
+    | exponent_expr PURE_EXP_OP unary_expr
     | unary_expr"""
     if len(p) == 4:
-        p[0] = Exponent(p[1], p[3])
+        p[0] = (PureExponent if p[2] == "<=" else Exponent)(p[1], p[3])
+        # The link's own line: a checker says where a key was written.
+        p[0].lineno = p.lineno(2)
     else:
         p[0] = p[1]
 
@@ -445,6 +451,7 @@ def p_type_app_expr(p):
             p[0] = TypeApp(name, p[3])
         else:
             p[0] = TypeRef(name)
+        p[0].lineno = p.lineno(1)
     else:
         p[0] = p[1]
 
@@ -519,6 +526,7 @@ def p_primary_expr(p):
         else:
             # Simple type reference
             p[0] = TypeRef(val)
+            p[0].lineno = p.lineno(1)
 
     # 2. Parentheses: empty list () is the EMPTY TUPLE (its own node,
     # |()| = 1); a non-empty list is Tuple; a lone expr is grouping.
@@ -757,8 +765,10 @@ if __name__ == "__main__":
             "TaggedParens = ($res Result <- $arg Input)",
             "Tagged exponent in parentheses",
         ),
-        # 16-20: Exponents & Currying (Higher-order types)
+        # 16-21: Exponents & Currying (Higher-order types)
         ("MapType = B <- A", "Simple function/exponent"),
+        ("Pure = A <- B <= C", "A key argument after an ordinary one"),
+        ("PureChain = A <= B <= C", "A chain of key arguments"),
         ("Curried = C <- B <- A", "Nested currying (Left-associative)"),
         (
             "ComplexExponent = (Out | Error) <- In * Config",
@@ -1013,6 +1023,7 @@ if __name__ == "__main__":
         for directory, name in ((core, "viba-reference.md"), (core, "viba-style.md"),
                                 (core, "viba-pattern.md"),
                                 (core, "viba-is-sub-type.md"),
+                                (core, "viba-static-check-pure-funcs.md"),
                                 (core, "viba_builder.md"),
                                 (data, "viba-data.md"), (data, "viba-reflect.md"),
                                 (data, "viba-serialize.md"), (data, "viba-is-complete.md"),

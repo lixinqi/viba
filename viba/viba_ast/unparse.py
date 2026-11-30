@@ -14,6 +14,7 @@ from viba.viba_ast.nodes import (
     Sum,
     Product,
     Exponent,
+    PureExponent,
     Partial,
     Tagged,
     Member,
@@ -30,10 +31,12 @@ from viba.viba_ast.nodes import (
     SumChain,
     ProductChain,
     ExponentChain,
+    PureExponentChain,
 )
 
 _BINARY_NAMES = (
-    "Sum", "Product", "Exponent", "SumChain", "ProductChain", "ExponentChain",
+    "Sum", "Product", "Exponent", "PureExponent",
+    "SumChain", "ProductChain", "ExponentChain", "PureExponentChain",
 )
 
 
@@ -63,6 +66,7 @@ def _unparse_type(node: AST, indent: int, depth: int) -> str:
         Sum=lambda s: _unparse_binary(s, " | ", indent, depth),
         Product=lambda p: _unparse_binary(p, " * ", indent, depth),
         Exponent=lambda e: _unparse_exponent(e, indent, depth),
+        PureExponent=lambda e: _unparse_exponent(e, indent, depth, operator="<="),
         Partial=lambda a: _unparse_partial(a, indent, depth),
         Member=lambda m: f"{unparse_tag(m)}",
         MemberTaken=lambda m: _unparse_member_taken(m, indent, depth),
@@ -79,6 +83,7 @@ def _unparse_type(node: AST, indent: int, depth: int) -> str:
         SumChain=lambda s: _unparse_sumchain(s, indent, depth),
         ProductChain=lambda p: _unparse_productchain(p, indent, depth),
         ExponentChain=lambda e: _unparse_exponentchain(e, indent, depth),
+        PureExponentChain=lambda e: _unparse_exponentchain(e, indent, depth),
     )
 
 
@@ -138,8 +143,9 @@ def _unparse_binary(bin_node: Union[Sum, Product], op: str, indent: int, depth: 
     return f"{left}{op}{right}"
 
 
-def _unparse_exponent(exp_node: Exponent, indent: int, depth: int) -> str:
-    """Unparse an Exponent (function type)."""
+def _unparse_exponent(exp_node: Exponent, indent: int, depth: int,
+                      operator: str = "<-") -> str:
+    """Unparse an Exponent (function type); a PureExponent spells its key link."""
     result = _unparse_type(exp_node.result, indent, depth + 1)
     argument = _unparse_type(exp_node.argument, indent, depth + 1)
 
@@ -148,7 +154,7 @@ def _unparse_exponent(exp_node: Exponent, indent: int, depth: int) -> str:
     if _is_binary(exp_node.argument):
         argument = f"({argument})"
 
-    return f"{result} <- {argument}"
+    return f"{result} {operator} {argument}"
 
 
 def _unparse_partial(node: Partial, indent: int, depth: int) -> str:
@@ -303,7 +309,11 @@ def _unparse_productchain(chain: ProductChain, indent: int, depth: int) -> str:
 
 
 def _unparse_exponentchain(chain: ExponentChain, indent: int, depth: int) -> str:
-    """Unparse an ExponentChain (elements in the order they stand)."""
+    """Unparse an ExponentChain (elements in the order they stand).
+
+    A PureExponentChain spells `<=` on its key elements and `<-` on the rest.
+    """
+    keys = chain.keys if isinstance(chain, PureExponentChain) else frozenset()
     if not chain.elements:
         return "never"
 
@@ -325,10 +335,11 @@ def _unparse_exponentchain(chain: ExponentChain, indent: int, depth: int) -> str
     )
     lines.append(f"{line_indent}{result_str}")
 
-    for arg in chain.elements[1:]:
+    for index, arg in enumerate(chain.elements[1:], start=1):
         arg_str = _parenthesize(
             arg, _dedent(_unparse_type(arg, indent, depth + 1), inner_indent))
-        lines.append(f"{line_indent}<- {arg_str}")
+        operator = " <= " if index in keys else " <- "
+        lines.append(f"{line_indent}{operator.strip()} {arg_str}")
 
     return "\n".join(lines)
 
@@ -346,21 +357,22 @@ def _needs_parens(child: AST, parent_name: str, position: str) -> bool:
     child_name = child.__class__.__name__
 
     # Always parenthesize chains when they appear inside binary ops
-    if child_name in ("SumChain", "ProductChain", "ExponentChain"):
+    if child_name in ("SumChain", "ProductChain", "ExponentChain",
+                      "PureExponentChain"):
         return True
 
     # Sum and Product have same precedence, associate left
     if parent_name in ("Sum", "Product"):
         if child_name == parent_name:
             return False  # same operator, no parens needed (left-assoc)
-        if child_name in ("Sum", "Product", "Exponent"):
+        if child_name in ("Sum", "Product", "Exponent", "PureExponent"):
             return True  # different operator, need parens
 
     # Exponent is right-associative
-    if parent_name == "Exponent":
-        if child_name == "Exponent" and position == "argument":
+    if parent_name in ("Exponent", "PureExponent"):
+        if child_name in ("Exponent", "PureExponent") and position == "argument":
             return False  # right side of exponent can chain without parens
-        if child_name in ("Sum", "Product", "Exponent"):
+        if child_name in ("Sum", "Product", "Exponent", "PureExponent"):
             return True
 
     return False

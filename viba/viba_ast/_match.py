@@ -21,6 +21,7 @@ def viba_type_match(
     Sum: Callable[[Any], Any] = None,
     Product: Callable[[Any], Any] = None,
     Exponent: Callable[[Any], Any] = None,
+    PureExponent: Callable[[Any], Any] = None,
     Partial: Callable[[Any], Any] = None,
     Tagged: Callable[[Any], Any] = None,
     Member: Callable[[Any], Any] = None,
@@ -37,6 +38,7 @@ def viba_type_match(
     SumChain: Callable[[Any], Any] = None,
     ProductChain: Callable[[Any], Any] = None,
     ExponentChain: Callable[[Any], Any] = None,
+    PureExponentChain: Callable[[Any], Any] = None,
     _: Callable[[AST], Any] = None,  # default/wildcard handler
     strict: bool = True,  # if True, raise when no handler matches
 ) -> Any:
@@ -54,6 +56,13 @@ def viba_type_match(
     """
     class_name = node.__class__.__name__
     handler = locals().get(class_name)
+    if handler is None:
+        # A subclass without a handler of its own is its parent's kind:
+        # PureExponent is read by the Exponent handler, and so on.
+        for base in node.__class__.__mro__[1:]:
+            handler = locals().get(base.__name__)
+            if handler is not None:
+                break
 
     if handler is not None:
         return handler(node)

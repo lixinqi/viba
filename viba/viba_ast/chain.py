@@ -26,6 +26,7 @@ from viba.viba_ast.nodes import (
     Pattern,
     Sum,    Product,
     Exponent,
+    PureExponent,
     Partial,
     Tagged,
     Member,
@@ -38,6 +39,7 @@ from viba.viba_ast.nodes import (
     SumChain,
     ProductChain,
     ExponentChain,
+    PureExponentChain,
 )
 
 
@@ -97,15 +99,23 @@ def _flatten_exponent(exponent_type: Exponent) -> ExponentChain:
 
     Laid out like sums and products: ``A <- B <- C`` is ``ExponentChain([A, B, C])``
     and ``A <- (B <- C)`` is ``ExponentChain([A, ExponentChain([B, C])])``.
-    """
-    def collect(e: Exponent, tail: List[AST]) -> List[AST]:
-        arg = convert_to_chain_style(e.argument)
-        res = convert_to_chain_style(e.result)
-        if isinstance(res, ExponentChain):
-            return list(res.elements) + [arg] + tail
-        return [res, arg] + tail
 
-    return ExponentChain(collect(exponent_type, []))
+    A ``<=`` link marks its argument as a key: the chain is then a
+    ``PureExponentChain`` and ``keys`` holds those elements' indexes, so
+    ``A <- B <= C`` is ``PureExponentChain([A, B, C], {2})``.
+    """
+    pairs = []                                  # (argument, is-key), innermost last
+    current: AST = exponent_type
+    while isinstance(current, Exponent):
+        pairs.append((current.argument, isinstance(current, PureExponent)))
+        current = current.result
+    pairs.reverse()
+    elements = [convert_to_chain_style(current)]
+    elements.extend(convert_to_chain_style(arg) for arg, _is_key in pairs)
+    keys = {index for index, (_arg, is_key) in enumerate(pairs, start=1) if is_key}
+    if keys:
+        return PureExponentChain(elements, keys)
+    return ExponentChain(elements)
 
 
 # ----------------------------------------------------------------------
@@ -158,9 +168,11 @@ def _reconstruct_product(chain: ProductChain) -> AST:
 def _reconstruct_exponent(chain: ExponentChain) -> AST:
     if not chain.elements:
         return Never()      # no result to head it: the empty function is bottom
+    keys = chain.keys if isinstance(chain, PureExponentChain) else frozenset()
     result = convert_from_chain_style(chain.elements[0])
-    for arg in chain.elements[1:]:
-        result = Exponent(result, convert_from_chain_style(arg))
+    for index, arg in enumerate(chain.elements[1:], start=1):
+        link = PureExponent if index in keys else Exponent
+        result = link(result, convert_from_chain_style(arg))
     return result
 
 

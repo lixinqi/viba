@@ -20,7 +20,7 @@ partial_expr : partial_expr APPLY_OP adt_expr | member_head APPLY_OP adt_expr | 
 member_head : TAGGED_CLASS_NAME
 adt_expr : adt_expr SUM_OP product_expr | product_expr
 product_expr : product_expr PROD_OP exponent_expr | exponent_expr
-exponent_expr : exponent_expr EXP_OP unary_expr | unary_expr
+exponent_expr : exponent_expr EXP_OP unary_expr | exponent_expr PURE_EXP_OP unary_expr | unary_expr
 unary_expr : tag_path member_expr | member_expr
 tag_path : TAGGED_CLASS_NAME | tag_path DOT CLASS_NAME
 name_tail : DOT CLASS_NAME name_tail | (empty)
@@ -49,7 +49,7 @@ literal : FLOAT | INT | STRING | SINGLE_STRING | TRIPLE_STRING | BOOLEAN
 | `HINT_BLOCK` | `{ ... }`——一段交给宿主的文字，花括号可以嵌套 |
 | `IMPORT`、`AS`、`PATTERN` | `import`、`as`、`pattern` |
 | `ASSIGN` | `=`——一个定义 |
-| `SUM_OP`、`PROD_OP`、`EXP_OP`、`APPLY_OP` | `\|`、`*`、`<-`、`<<` |
+| `SUM_OP`、`PROD_OP`、`EXP_OP`、`PURE_EXP_OP`、`APPLY_OP` | `\|`、`*`、`<-`、`<=`、`<<` |
 | `LBRACKET`、`RBRACKET`、`LPAREN`、`RPAREN`、`COMMA` | `[`、`]`、`(`、`)`、`,` |
 
 ## 运算符
@@ -60,6 +60,7 @@ literal : FLOAT | INT | STRING | SINGLE_STRING | TRIPLE_STRING | BOOLEAN
 | 和 | `A \| B` | A 或 B |
 | 积 | `A * B` | A 和 B 都要 |
 | 指数 | `B <- A` | 从 A 到 B 的函数 |
+| 关键参数 | `B <= A` | 函数类型的另一个参数，标为关键：结果只依赖它；链上 \`<-\` 的非关键参数怎么变都不影响结果（纯函数） |
 | 部分计算 | `T << $a A` | 把那个实参在源码里给掉：`(B <- $a A) << $a A` 就是 `B`；给进去的要落在那个参数位上（`A' <: A`） |
 | 泛型 | `Name[T]` | 带形参的类型 |
 | 模式 | `Name[T]` | 一个**泛型**：`Name` 是一个目录，一条 `pattern` 行一个形参，按源码里实参的样子决断选一个文件——[`viba-pattern.md`](viba-pattern.md) |
@@ -106,7 +107,7 @@ viba 是**声明式**的，不是命令式：定义是**绑定**，不是语句�
 1. `<<`（部分计算）——左结合，最松
 2. `|`（和）——左结合
 3. `*`（积）——左结合
-4. `<-`（指数）——左结合
+4. `<-` / `<=`（指数）——左结合
 
 所有二元运算符都是左结合。`T << X` 不是构造子：它当场把一个函数约掉，实参给全了就剩下结果本身。
 每个 `<<` 是一次应用，一次应用返回的可能又是一个带自己 tag 的函数，所以一串 `<<` 不会被折成一次
