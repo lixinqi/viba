@@ -109,6 +109,7 @@ from viba.viba_type_descriptor import (SUM, TUPLE, VibaChainDescriptor,
                                         VibaTypeDescriptor, descriptor_of,
                                         descriptor_of_tagged,
                                         descriptor_of_values, empty_pool)
+from viba.value import Data, Function, HostValue, Module, Step, Value
 from viba.wiki import markdown
 
 # A scalar a host answers belongs to no file: its leaf gets an empty module.
@@ -1212,7 +1213,7 @@ def _source_module_of(node):
     return _descriptor_module(getattr(node, "descriptor", None))
 
 
-class _VibaData:
+class _VibaData(Data):
     """A piece of viba data with its design: a `VObject`.
 
     It also carries **the module that gave it**, **the names a decision bound**
@@ -1227,18 +1228,33 @@ class _VibaData:
     module that piled them up.
     """
 
-    __slots__ = ("node", "source_module", "given", "bindings", "members")
+    __slots__ = ("node", "source_module", "given", "bindings", "members", "module")
 
     def __init__(self, node: VObject, source_module=None, given=None,
-                 bindings=None, members=None):
+                 bindings=None, members=None, module=None):
         self.node = node
         self.source_module = source_module if source_module is not None else _source_module_of(node)
         self.given = given                 # [(tag, _VibaData | None)], a kept call's arguments
         self.bindings = bindings           # {name: _VibaData}: the decision that owns this text
         self.members = members             # [(tag, _VibaData)]: a product's members as values
+        # The module this value is a reference to, when it is one (`args.f`): the
+        # value system carries the module itself, so a member is taken from it
+        # rather than by looking its name up in the module it was spelled in.
+        self.module = module
+
+    def design(self):
+        """The design this value stands for.
+
+        Its own piece's design, except when the value is a reference to a module:
+        then it is the module as a function — its `__decl__` — which is what a
+        call of it means. A module that declares none has no design here.
+        """
+        if self.module is not None:
+            return _module_design(self.module)
+        return self.node.descriptor
 
 
-class _Host:
+class _Host(HostValue):
     """Anything the host handed over: the environment, a host value."""
 
     __slots__ = ("obj",)
@@ -1398,7 +1414,9 @@ def _the_members(value):
                     function=value.node.function if whole else None),
             source_module=value.source_module or _descriptor_module(descriptor),
             given=value.given if whole else None,
-            bindings=value.bindings)))
+            bindings=value.bindings,
+            module=value.module if whole else None,
+            members=value.members if whole else None)))
     return members
 
 
@@ -1500,15 +1518,20 @@ def _argument_value(value):
     nodes or host objects, and the answer is a node or a host object), and
     anything else as itself — the environment among them.
     """
-    if isinstance(value, _VibaData):
-        node = value.node
-        if node.data_module is None and value.source_module is not None:
-            # The module the names in this piece resolve in travels with it: the
-            # host may hand the piece back, and a name is then still a name of
-            # the file that spelled it (`reenact` runs an entry by its value).
-            node = VObject(node._access, node.descriptor, node.data, node.path,
-                           data_module=value.source_module, function=node.function)
-        return node
+    if not isinstance(value, Value):
+        return value
+    data = value.data()
+    if data is not None:
+        # The value system says what data a value stands for; a piece that
+        # names things keeps the module its names resolve in, so the host may
+        # hand it back and the names are still names of the file that
+        # spelled them (`reenact` runs an entry by its value).
+        if isinstance(value, _VibaData):
+            node = data
+            if node.data_module is None and value.source_module is not None:
+                data = VObject(node._access, node.descriptor, node.data, node.path,
+                               data_module=value.source_module, function=node.function)
+        return data
     if isinstance(value, _HostFunction):
         return value.as_callable()
     if isinstance(value, _Host):
@@ -2857,6 +2880,27 @@ def _viba_data_factors(node: VObject):
     return [data]
 
 
+_MODULE_DESIGNS: dict = {}
+
+
+def _module_design(module):
+    """The design of a module as a function: its `__decl__`, taken once.
+
+    A module's declaration is the type a call of it stands for; it is built the
+    first time a value that refers to the module is asked for its design, and
+    kept with the module, so a run does not build it again.
+    """
+    key = id(module)
+    kept = _MODULE_DESIGNS.get(key)
+    if kept is not None and kept[0] is module:
+        return kept[1]
+    declaration = _definition(module, DEF_NAME)
+    design = (descriptor_of(AstNodeType(declaration.body, module))
+              if declaration is not None else None)
+    _MODULE_DESIGNS[key] = (module, design)
+    return design
+
+
 def _definition(module: ModuleType, name: str):
     """The definition this name stands for: the last one the source has under it."""
     found = None
@@ -2903,11 +2947,12 @@ class _Activation:
         """Result: the value this piece gives — or why the chain stopped: an
         `VibaProgramErr`, or a step that has no implementation anywhere here.
 
-        A piece of data spelled where a value goes is viba data as it stands:
-        a literal or a unit, a tuple, and a product of tags and literals —
+        A literal or a unit, a tuple, and a product whose members are values —
         `$x 1 * $y 2` is such a piece, the same spelling its type would have.
-        Its members are data, not calls, so nothing in
-        them is evaluated. A sum is not: which branch would it be.
+        A product's members are values (`_product`): a name in one is the value
+        the name stands for, a call in one keeps the environment it is owed and
+        stays a staged piece, and a type in one stays the piece the type layer
+        reads. A sum is not data: which branch would it be.
 
         `scope` is the frames around this piece in the source; nothing binds a name
         inside an expression, so a definition's own body runs with the empty
@@ -2972,20 +3017,42 @@ class _Activation:
         return descriptor_of(AstNodeType(node, self.module))
 
     def _product(self, node, scope=()):
-        """Evaluate a product: a member that is a product contributes its members,
-        while nil disappears.
+        """Evaluate a product: its members are values, and nil disappears.
 
         The judgment takes a product this way (`is_sub_type`): an untagged member that
         stands for a product is that product's own members, and the product unit is no
         member. So `tagged[step3_name, value3] * vars3` is the flat product of four
         members, and every one of them is taken by its tag the same way — the value is
         what its type says it is.
+
+        A member is evaluated here: a name in it is the value the name stands for,
+        so `$f args.f` holds the module and `$type func_type` runs the declaration
+        echo when the product is made. Two members stay pieces: a call (it is owed
+        an environment still, and giving it one is what runs it) and a type (it has
+        no value, the type layer reads the piece).
         """
         kept = []
         for factor in product_elements(node):
             if _builtin_unit(factor) is NilType:
                 continue
-            value = self.evaluate(factor, scope)
+            tag, inner = _addressed(factor)
+            if isinstance(inner, viba_ast.Partial):
+                # A call given in a product is owed an environment still: it stays
+                # the piece it is (a staged call), not a call made here.
+                kept.append((tag, _VibaData(VObject(
+                    reflect_access,
+                    descriptor_of(AstNodeType(inner, self.module)), inner))))
+                continue
+            # A product's members are values: a name in one is the value the name
+            # stands for, not the name as text (`$f args.f` holds the module). A
+            # member that is a type has no value to compute — the type layer reads
+            # the piece it is spelled as.
+            value = self.evaluate(inner, scope)
+            if _stopped(value) and self._is_type_expression(inner):
+                kept.append((tag, _VibaData(VObject(
+                    reflect_access,
+                    descriptor_of(AstNodeType(inner, self.module)), inner))))
+                continue
             if _stopped(value):
                 return value
             answered = value.ok_value
@@ -2993,18 +3060,54 @@ class _Activation:
                 return Ok(_never_viba_data())
             if _is_nil(answered):
                 continue
-            kept.extend(self._inlined_members(answered))
+            if tag is not None:
+                kept.append((tag, answered))
+                continue
+            for member in self._inlined_members(answered):
+                kept.extend(_the_members(member))
         if not kept:
             return Ok(_VibaData(viba_data(None)))
-        if len(kept) == 1:
-            return Ok(kept[0])
-        chain = viba_ast.ProductChain([factor.node.data for factor in kept])
-        pairs = [pair for factor in kept for pair in _the_members(factor)]
-        members = [member for _tag, member in pairs]
+        if len(kept) == 1 and kept[0][0] is None:
+            return Ok(kept[0][1])
+        chain = viba_ast.ProductChain([
+            viba_ast.Tagged(tag, value.node.data) if tag is not None
+            else value.node.data
+            for tag, value in kept])
+        members = [value for _tag, value in kept]
         return Ok(_VibaData(VObject(reflect_access,
                                     descriptor_of_values(chain, self.module, members),
                                     chain),
-                            members=pairs))
+                            members=kept))
+
+    def _is_type_expression(self, node, seen=None) -> bool:
+        """Whether this piece is a type expression rather than a value to compute.
+
+        A type is the unit (`nil`, `never`, `Any`), a builtin type name (`int`,
+        `str`, `list[int]`…), a definition that gives a type, a sum, or a product.
+        A literal, a call, or a name a value is bound to is a value. `seen` keeps
+        a definition chain that goes round from being followed forever.
+        """
+        if isinstance(node, (viba_ast.Any, viba_ast.Nil, viba_ast.Never,
+                             viba_ast.Sum, viba_ast.SumChain,
+                             viba_ast.Product, viba_ast.ProductChain)):
+            return True
+        if isinstance(node, viba_ast.Tagged):
+            return self._is_type_expression(node.type, seen)
+        if isinstance(node, viba_ast.TypeApp):
+            return node.constructor in ("list", "set", "dict")
+        if not isinstance(node, viba_ast.TypeRef):
+            return False
+        name = node.name
+        if isinstance(BUILTIN_MODULE.lookup(name), Ok):
+            return True
+        definition = _definition(self.module, name)
+        if definition is None:
+            return False
+        seen = set() if seen is None else seen
+        if name in seen:
+            return False
+        seen.add(name)
+        return self._is_type_expression(definition.body, seen)
 
     def _inlined_members(self, piece):
         """The members this piece contributes to the product it is a factor of.
@@ -3099,7 +3202,8 @@ class _Activation:
                 return self._member_of(imported.ok_value, module_name, rest, name)
             node = viba_ast.TypeRef(name)
             return Ok(_VibaData(VObject(
-                reflect_access, descriptor_of(AstNodeType(node, self.module)), node)))
+                reflect_access, descriptor_of(AstNodeType(node, self.module)), node),
+                module=imported.ok_value))
         module_name = builtin_directory_name(name)
         if module_name is not None:
             # A module of the builtin directory taken as a value: the name it is,
@@ -3110,7 +3214,8 @@ class _Activation:
                     return found
                 node = viba_ast.TypeRef(name)
                 return Ok(_VibaData(VObject(
-                    reflect_access, descriptor_of(AstNodeType(node, self.module)), node)))
+                    reflect_access, descriptor_of(AstNodeType(node, self.module)), node),
+                    module=found.ok_value))
         member = self._runtime_module_member(name, scope)
         if member is not None:
             return member
@@ -3201,6 +3306,12 @@ class _Activation:
                 member = _member_under_tag(value.ok_value, wanted)
                 if member is not None:
                     return Ok(member)
+        module = self._module_named_by(value.ok_value)
+        if module is not None:
+            if _stopped(module):
+                return module
+            return self._member_of(module.ok_value, value.ok_value.node.data.name,
+                                   tag, name)
         return VibaProgramErr(f"{head!r} has no member tagged {wanted!r}")
 
     def _imported_name(self, name: str):
@@ -3263,19 +3374,89 @@ class _Activation:
         return self.evaluate(definition.body)
 
     def _member_of(self, module, module_name: str, rest: str, source: str = ""):
-        """`demo.print`: a definition of an imported module, taken as a value.
+        """`demo.print`: a member of an imported module, taken as a value.
 
-        The value is computed in the module the definition belongs to (that is
-        where its own names resolve), while a closure made of it is spelled the
-        way the caller gave it.
+        `rest` may go deeper than one name: a module holds definitions and
+        modules of its own (`foo.bar.foobar`), and a member is taken the way the
+        module spells it — the first name first, the rest from what that name
+        answers. The value is computed in the module the definition belongs to
+        (that is where its own names resolve), while a closure made of it is
+        spelled the way the caller gave it.
         """
-        definition = _definition(module, rest)
+        first, dot, more = rest.partition(".")
+        definition = _definition(module, first)
         if definition is None:
-            return VibaProgramErr(f"module {module_name!r} has no {rest!r}")
-        other = _Activation(self.runner, module, self.environ, module_name,
-                            self.runner.path_of.get(module_name))
-        return other._value_of_definition(rest, definition, module,
-                                          source_module=self.module, source=source or rest)
+            # A module of its own (`import bar` inside the module): the name is
+            # that module when it is imported here.
+            imported = self._nested_module(module, first)
+            if imported is None:
+                return VibaProgramErr(f"module {module_name!r} has no {rest!r}")
+            if _stopped(imported):
+                return imported
+            if not dot:
+                return Ok(self._module_value(imported.ok_value, first, module))
+            return self._member_of(imported.ok_value,
+                                   getattr(imported.ok_value, "name", first),
+                                   more, source)
+        if first == DEF_NAME:
+            # The declaration is not a call to make: it is the chain the module
+            # declares, spelled the way that module spells it.
+            node = definition.body
+            value = Ok(_VibaData(VObject(
+                reflect_access,
+                descriptor_of(AstNodeType(node, module)), node), source_module=module))
+        else:
+            other = _Activation(self.runner, module, self.environ, module_name,
+                                self.runner.path_of.get(module_name))
+            value = other._value_of_definition(first, definition, module,
+                                               source_module=self.module,
+                                               source=source or first)
+        if not dot:
+            return value
+        if _stopped(value):
+            return value
+        return self._take_named_member(value.ok_value, more, source)
+
+    def _module_value(self, module, name: str, source_module):
+        """A module taken as a value: the name it is, spelled where it is spelled.
+
+        A member that is a module (`foo.bar` with `bar` imported inside `foo`)
+        stands for that module, the same value `import` hands over; the module it
+        was spelled in travels with it, so the name resolves where it was written.
+        """
+        node = viba_ast.TypeRef(name)
+        return _VibaData(VObject(
+            reflect_access,
+            descriptor_of(AstNodeType(node, source_module)), node), module=module)
+
+    def _take_named_member(self, value, rest: str, source: str = ""):
+        """`rest` taken from a value: a tagged member, or a module's own name."""
+        first, dot, more = rest.partition(".")
+        tag = "$" + first
+        if isinstance(value, _VibaData):
+            for factor in _viba_data_factors(value.node):
+                if isinstance(factor, viba_ast.Tagged) and factor.tag == tag:
+                    member = _member_under_tag(value, tag)
+                    if member is not None:
+                        if not dot:
+                            return Ok(member)
+                        return self._take_named_member(member, more, source)
+            module = self._module_named_by(value)
+            if module is not None:
+                if _stopped(module):
+                    return module
+                return self._member_of(module.ok_value, value.node.data.name,
+                                       rest, source)
+        return VibaProgramErr(f"no member {rest!r} to take from it")
+
+    def _nested_module(self, module, name: str):
+        """The module `name` inside `module` when that module imports it, else None."""
+        imports = {stmt.alias or stmt.module: stmt.module
+                   for stmt in module.module.body
+                   if isinstance(stmt, viba_ast.Import)}
+        if name not in imports:
+            return None
+        return self.runner.imported(imports[name], getattr(module, "file_path", None))
 
     def _application_member(self, node, scope=()):
         """`g[T].value`: take a member of the file that application picked.
@@ -3563,8 +3744,47 @@ class _Activation:
                     member = _member_under_tag(value, tag)
                     if member is not None:
                         return Ok(member)
+            module = self._module_named_by(value)
+            if module is not None:
+                if _stopped(module):
+                    return module
+                return self._member_of(module.ok_value, value.node.data.name, name, "")
             return VibaProgramErr(f"no member tagged {tag!r} to take from it")
         return VibaProgramErr(f"{type(value).__name__} has no member tagged {tag!r}")
+
+    def _module_named_by(self, value):
+        """The module a value that is a module reference names, or None.
+
+        `args.f` is the module a caller passed, and what the value keeps is the
+        module's name and the module it was spelled in (`source_module`): the
+        name is looked up in that module's imports, then among the builtin
+        directory's modules. `Ok` of the module, a stop when it does not load.
+        """
+        if not isinstance(value, _VibaData):
+            return None
+        if value.module is not None:
+            return Ok(value.module)
+        node = value.node.data
+        if not isinstance(node, viba_ast.TypeRef):
+            return None
+        if getattr(value.node, "function", None) is not None:
+            # A function value is the call it stands for, not the module its name
+            # happens to match: `foo.x` with a definition `foo` shadowing an
+            # import `foo` is no module member.
+            return None
+        source_module = value.source_module or self.module
+        imports = {stmt.alias or stmt.module: stmt.module
+                   for stmt in source_module.module.body
+                   if isinstance(stmt, viba_ast.Import)}
+        name = node.name
+        if name in imports:
+            module_name = imports[name]
+        else:
+            module_name = builtin_directory_name(name)
+            if module_name is None:
+                return None
+        return self.runner.imported(module_name,
+                                    getattr(source_module, "file_path", None))
 
     def _environment_member(self, name: str, scope=()):
         """`args.env.sub_env`: a member of the environment this module names.
@@ -4372,6 +4592,21 @@ class _Activation:
             if _stopped(value):
                 return value, None
             got = value.ok_value
+            if isinstance(got, _VibaData) and got.module is not None:
+                # The value is the module, and it keeps the name and the module it
+                # was spelled in: the call is that module, described by its own
+                # `__decl__`.
+                module = got.module
+                spelled_in = _module_in_source(got) or self.module
+                name = getattr(module, "name", "") or got.node.data.name
+                head = (got.node.data
+                        if isinstance(got.node.data, (viba_ast.TypeRef, viba_ast.TypeApp,
+                                                     viba_ast.MemberTaken))
+                        else viba_ast.TypeRef(name))
+                return Ok(_Pending.module(self.runner, module, name, head,
+                                          source_module=spelled_in,
+                                          source_bindings=self.bindings or None,
+                                          design=got.design())), arguments
             if isinstance(got, _VibaData) and got.given is not None:
                 source_module = _module_in_source(got)
                 stored_head, passed = _stored_arguments(got)
@@ -4450,10 +4685,10 @@ class _Activation:
             if _stopped(value):
                 return value
             if isinstance(value.ok_value, _ImportedModule):
-                # `d = __import__ << …`: the name stands for the module, and a
-                # call on it runs that module (`d << env`), the way a name an
-                # `import` bound does. A generic is no module: what runs is one
-                # file an application picks (`d[T] << env`).
+                # `d = __import__ << …` or an `import` name: the name stands for
+                # the module, and a call on it runs that module (`d << env`). A
+                # generic is no module: what runs is one file an application
+                # picks (`d[T] << env`).
                 module = value.ok_value
                 if isinstance(module.module, GenericModuleType):
                     return VibaProgramErr(
@@ -5036,7 +5271,7 @@ def _as_environ_value(value):
     return None
 
 
-class _Pending:
+class _Pending(Function):
     """A call not yet given an environment: a function or a module, and what it has been given.
 
     It lives inside one chain. When the chain ends it either runs (the
@@ -5049,7 +5284,7 @@ class _Pending:
     def __init__(self, kind, activation=None, head=None, source="", name="",
                  module=None, source_module=None, elements=(), runner=None,
                  module_name=None, bindings=(), pattern_env=None, slots=None,
-                 source_bindings=None):
+                 source_bindings=None, design=None):
         self.kind = kind                     # "func" | "module"
         self.activation = activation         # func: the module its definition appears in
         self.head = head                     # the function- or module-name node it is spelled as
@@ -5067,6 +5302,7 @@ class _Pending:
         self.pattern_env = pattern_env       # the chosen pattern file: this call runs in its own sub-environment
         self.params_override = slots         # the parameter table with the bindings put in
         self.source_bindings = source_bindings   # the decision that owns the module this call appears in
+        self.design = design                 # what this call stands for, when a value says it
         self.appends_environ = False         # the environment goes on the call the body answers
         self.member_tag = None               # the member the interpreter answers itself (`$len`)
 
@@ -5079,11 +5315,12 @@ class _Pending:
 
     @classmethod
     def module(cls, runner, module, module_name, head, source_module=None,
-               bindings=(), pattern_env=None, slots=None, source_bindings=None):
+               bindings=(), pattern_env=None, slots=None, source_bindings=None,
+               design=None):
         return cls("module", runner=runner, head=head, source=module_name,
                    module=module, source_module=source_module, module_name=module_name,
                    bindings=bindings, pattern_env=pattern_env, slots=slots,
-                   source_bindings=source_bindings)
+                   source_bindings=source_bindings, design=design)
 
     def params(self):
         """(params, problem): this call's parameters, environment among them.
@@ -5604,8 +5841,38 @@ class _Pending:
             return descriptor_of(AstNodeType(interpreter_member_chain(self.member_tag),
                                              BUILTIN_MODULE))
         if isinstance(node, viba_ast.Partial):
+            if self.design is not None:
+                return self.design
+            design = self._head_design()
+            if design is not None:
+                # The head names a value this call was given: the call is described
+                # by that value's own design, not by the slot the source gave it,
+                # which may say nothing but `Any`.
+                return design
             return descriptor_of(AstNodeType(self.head, self.source_module))
         return descriptor_of(AstNodeType(node, self.source_module))
+
+    def _head_design(self):
+        """What the head of this call stands for, when a value here says it."""
+        value = self._head_value()
+        if not isinstance(value, _VibaData):
+            return None
+        return value.design()
+
+    def _head_value(self):
+        """The value the head names, when it names a member of this call's arguments."""
+        if self.activation is None:
+            return None
+        path = viba_ast.source_path(self.head)
+        if path is None:
+            return None
+        head, dot, tag = path.rpartition(".")
+        if not dot:
+            return None
+        definition = _definition(self.activation.module, head)
+        if definition is None or not _is_get_args_call(definition.body):
+            return None
+        return self.activation._as_given("$" + tag)
 
     def declaring_module_name(self) -> str:
         """The module this step is declared in, as it was imported (`foo.bar`)."""
@@ -5712,7 +5979,7 @@ class _Pending:
         if problem is not None:
             return VibaProgramErr(f"module {self.module_name!r}: {problem}")
         nodes = []
-        kept = []
+        pairs = []
         members = []
         for tag, _source, is_env, index in params or []:
             if is_env:
@@ -5727,25 +5994,30 @@ class _Pending:
                     f"module {self.module_name!r}: the {_slot_name(index, tag)} argument "
                     f"is not viba data, so it cannot be part of {DEF_NAME}")
             nodes.append(viba_ast.Tagged(tag, value.node.data) if tag else value.node.data)
-            kept.append(value)
+            pairs.append((tag, value))
             members.append((tag, value))
         if not nodes:
             # Only the environment: that is what this call received, no other member (it is
             # what `args.env` goes through).
             args = _VibaData(viba_data(None))
         elif len(nodes) == 1:
-            descriptor = kept[0].node.descriptor
+            descriptor = pairs[0][1].node.descriptor
             if isinstance(nodes[0], viba_ast.Tagged):
                 # A member is addressed by tag too: that slot holds the value's descriptor and the
                 # tag is added outside.
                 descriptor = descriptor_of_tagged(nodes[0].tag, descriptor,
                                                   nodes[0], self.source_module)
-            args = _VibaData(VObject(reflect_access, descriptor, nodes[0]))
+            # The members are the values the call was given, not the text it was
+            # spelled with: `args.f` hands back the very value, its module among
+            # them (`_the_members`).
+            args = _VibaData(VObject(reflect_access, descriptor, nodes[0]),
+                             members=pairs)
         else:
             chain = viba_ast.ProductChain(nodes)
             args = _VibaData(VObject(
                 reflect_access,
-                descriptor_of_values(chain, self.source_module, kept), chain))
+                descriptor_of_values(chain, self.source_module, pairs and [p[1] for p in pairs]), chain),
+                members=pairs)
         answer = _run_module(self.runner, self.module, self.environ, self.module_name,
                              None, args, members=members, bindings=self.bindings,
                              passes_environ=self.appends_environ,
@@ -5758,7 +6030,7 @@ class _Pending:
         return Ok(_VibaData(node) if isinstance(node, VObject) else _Host(node))
 
 
-class _GetArgs:
+class _GetArgs(Step):
     """`__get_args__ << __decl__`: the arguments this call was handed.
 
     Taken as a type, the same call answers the product of `__decl__`'s parameters
@@ -5783,7 +6055,7 @@ class _GetArgs:
         return Ok(self.activation.args)
 
 
-class _IsSubType:
+class _IsSubType(Step):
     """`__is_sub_type_value__ << sub << sup`: the judgment, with no environment.
 
     The two arguments are types, or a value (the judgment takes its runtime
@@ -5841,7 +6113,7 @@ class _IsSubType:
         return Ok(_VibaData(viba_data(judged.ok_value)))
 
 
-class _HostFunction:
+class _HostFunction(Function):
     """A function the host hangs off the environment: `args.env.sub_env`.
 
     An environment member is no step of the program: `get_func` was never asked
@@ -5925,7 +6197,7 @@ class _HostFunction:
         return _answer(api, answer)
 
 
-class _ImportedModule:
+class _ImportedModule(Module):
     """The module a run-time `__import__` answered: a name space, not a value.
 
     It carries the module as this run has it (loaded, parsed, remembered under
@@ -5962,7 +6234,7 @@ def _the_paths_of(environ):
     return ([Path(one) for one in os.fspath(viba_path).split(":") if one], None)
 
 
-class _Import:
+class _Import(Step):
     """`__import__ << env << "a.b.c"`: the module, taken while the run is going.
 
     The environment says where the name is looked up (`viba_path`, and the
@@ -6025,7 +6297,7 @@ class _Import:
         return Ok(_ImportedModule(found.ok_value, name))
 
 
-class _DynCall:
+class _DynCall(Step):
     """A call whose name is data: `__dyn_call__`.
 
     The name a step is implemented under travels as a string, so a call spelled
@@ -6329,4 +6601,5 @@ def _elements(node):
 
 
 __all__ = ["interpret", "exec", "Environment", "EnvironmentStorage", "EnvironmentCompute",
-           "viba_data", "snapshot_path", "get_snapshot", "put_snapshot", "replayed"]
+           "viba_data", "snapshot_path", "get_snapshot", "put_snapshot",
+           "replayed"]

@@ -1,0 +1,13 @@
+__decl__ =
+     int
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import sum
+
+__impl__ = with_in_out_dumped
+  << (args.env.sub_env << args.env << "case")
+  << sum
+  << $x 3
+  << $y 4

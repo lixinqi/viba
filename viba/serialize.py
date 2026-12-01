@@ -27,6 +27,10 @@ Two things about the layer a piece is on:
   from its own source form: the type gives no member to walk, so the only thing
   that says what the piece is is the piece itself. A declaration that has `Any`
   in a slot (`InterpretResult` has `$ok Any`) stays round-trippable this way.
+- A **type** piece — a declaration (`args.f.__decl__`), whose members are types
+  and not values — is spelled as the type it is: chains as one chain, on one
+  line (`value = int <- $env Env <= $x int <= $y int`). Walking it as a value
+  would ask `int` for one, and there is none.
 """
 
 from __future__ import annotations
@@ -68,6 +72,14 @@ def serialize(name: str, node: VObject) -> Result:
     exactly as the caller did, and asks for no accessor of its own.
     """
     access = node._access
+    data = getattr(node, "data", None)
+    if isinstance(data, (viba_ast.Exponent, viba_ast.PureExponent,
+                         viba_ast.ExponentChain, viba_ast.PureExponentChain)):
+        # A type is a value of its own (`args.f.__decl__`), and its members are
+        # types, not values: the value walk would ask `int` for a value and stop.
+        # It is spelled the way the source spells it — chains as one chain, on
+        # one line — so a declaration reads as the signature it is.
+        return _serialize_type(name, data)
     try:
         expression = _emit(access, node)
         vb = builder.Builder()
@@ -78,6 +90,24 @@ def serialize(name: str, node: VObject) -> Result:
     except (TypeError, ValueError) as error:
         return Err(str(error))
     return Ok(str(vb))
+
+
+def _serialize_type(name: str, node) -> Result:
+    """A type piece as a definition: `<name> = <the type>`, on one line.
+
+    A chain goes out as one chain (`int <- $env Env <= $x int <= $y int`), never
+    as the nested groups the type would have if each step were its own piece. The
+    source is parsed back before it is handed over, the way every serialized
+    piece is.
+    """
+    flat = viba_ast.convert_to_chain_style(node)
+    body = " ".join(viba_ast.unparse_type(flat).split())
+    text = f"{name} = {body}\n"
+    try:
+        viba_ast.parse(text)
+    except SyntaxError as error:
+        return Err(f"the source form does not parse: {error}")
+    return Ok(text)
 
 
 def _call_parts(node):

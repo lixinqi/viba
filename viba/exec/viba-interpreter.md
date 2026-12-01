@@ -136,7 +136,7 @@ __impl__ =
   宿主拿到的名字都是 `builtin.add`；自己模块里同名定义优先，所以它排在任何别的名字之后
   （[`viba-style.md`](../core/viba-style.md) 第 11 节）。
 - **内建库里的模块与泛型，也照样按名字取**：`viba/` 里 `builtin.viba` 旁边那几个模块（`Y.viba`、
-  `apply.viba`、`sub_env_run.viba`、`sequential.viba`、`if.viba`），以及 `viba/builtin/` 下的那几个
+  `apply.viba`、`sub_env_run.viba`、`sequential.viba`、`if.viba`、`with_in_out_dumped.viba`），以及 `viba/builtin/` 下的那几个
   泛型
   （`is_closure/`、`unclosure/`、`sequential_impl` 用的 `sequential_step/`）
   都不需要 import，带的那个前缀（`builtin.sub_env_run`、`builtin.is_closure`）
@@ -335,6 +335,10 @@ __impl__ = demo.print << args.env << ret
 
 - `demo` 是模块，当函数用：给它一个环境（它只收这一个参数），它跑完给出它的 `__impl__`。
 - `demo.print` 是这个模块里的函数。
+- 模块当值传下去之后，它的成员同样取得出来：`args.f.__decl__` 先取 `args` 的 `$f` 成员（那个
+  模块当值时的名字），再从它身上取 `__decl__`；取到的是这个模块的**声明链**（一条类型，
+  `<=` 哪些参数是关键参数就在里面），不是一个还要给参数的调用。`$get_attr << args.f << $env nil
+  << "__decl__"` 是同一件事。`args.f` 不是模块（是个别的值）时，按它自己的成员取。
 - `args.env.sub_env << args.env << "add_demo"` 拿一个子环境：**它带着父级的 compute**，数据路径是
   `父路径/add_demo`（见「幂等与快照：结果要能回放」）。同一个调用还可以用
   `$sub_env << args.env << "add_demo"`（见「如何调用方法：tag 放在链头」）。
@@ -605,6 +609,9 @@ def roll(env, n):
   保存要回放的东西（上一节：这正是它给出的"该显名保存了"的信号）。
 - **快照是序列化的 viba 数据**（`viba.serialize` 序列化出来的 `value = …`），不是 pickle：存下来
   的东西可以被人看、被人拿去喂类型推导。回放时解析回实例，叶子和存进去的时候一样。
+- **一条类型按类型的写法出去**：`args.f.__decl__` 这样的类型不是值，它的成员是类型，值那一套问不出
+  东西来。`serialize` 按类型的写法给：链拼成一条链、一行
+  （`value = int <- $env Env <= $x int <= $y int`），不是每层括号套一层。
 - **一次落盘就是完整的一份**：`put_text` 把内容放在目标旁边再改名过去，所以取的那一方取到的要么是还没有，
   要么是完整的一份 —— 另一个进程可能正在取同一条路径，谁都不想取到半份快照。
 - **存不了、回放不出来就是错**：`VibaProgramErr`（宿主抛出来，interpret 转成 `VibaProgramErr`），不会静默给个默认值。
@@ -1049,6 +1056,13 @@ viba 是**声明式**（declarative）的，不是命令式执行的：一份文
 
 一个调用的实参默认**按值求值**（call-by-value）；只有函数类型的那个参数**惰性**（lazy，non-strict）——
 那个参数上的调用连同环境交给宿主，宿主用到它时才算，见上面「分支：用积选择，用和汇合」那一节。
+一个**积**的成员也是值：写 `$f args.f * $type func_type` 时，成员里的名字就是它代表的值——`$f` 里
+放的是那个模块，`$type` 里放的是那次声明调用跑出来的声明。两个成员还是片段：成员是一次**调用**
+（它还欠一个环境，给它环境才是跑它），成员是一个**类型**（类型没有值，类型层读那段片段）。
+[`tests/data/product/`](../../tests/data/product) 与
+[`tests/test_interpreter_product.py`](../../tests/test_interpreter_product.py) 钉住这三条；
+`with_in_out_dumped` 的 `box` 靠这一条把函数和它的声明装在一起
+（[`viba-primitives.md`](viba-primitives.md) 6.5）。
 求值到一半的绑定被自己用到（`A = B` 与 `B = A`，或者 `A = use << $env args.env << $x A`）是循环定义，
 当场报 `one file's definitions may not go round`，而不是等栈崩（下一节）。
 

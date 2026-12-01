@@ -42,6 +42,8 @@ def environ_for():
     def get_func(module_path, func_name):
         if func_name == "path_of":
             return lambda env, where: where.storage.cur_storage_path
+        if func_name == "kind_of":
+            return lambda env, x: viba_ast.unparse_type(x.data)
         return host.get_func(module_path, func_name)
 
     return Environment(EnvironmentStorage("root"), EnvironmentCompute(get_func))
@@ -59,6 +61,7 @@ def run(tmp: Path):
     _a_member_that_takes_its_owner()
     _a_member_taken_by_a_name()
     _the_tag_is_not_a_value()
+    _a_module_value_answers_its_declaration()
     _answering_the_environment_is_no_answer(tmp)
     _what_is_not_there_is_reported(tmp)
 
@@ -176,6 +179,24 @@ def _what_is_not_there_is_reported(tmp: Path):
     wrong = interpret(str(CASES / "first_argument_is_not_the_value.viba"), environ_for())
     labelled(wrong, "no member tagged '$sub_env' to take from it",
              "the first argument is the value the member is taken from")
+
+
+def _a_module_value_answers_its_declaration():
+    """模块的 `__decl__` 取得到：模块名（限定名）和模块值（`args.f.__decl__`）都是那条声明链。"""
+    by_name = interpret(str(CASES / "declaration_by_name.viba"), environ_for())
+    check(is_ok(by_name) and "<= $x int" in value_of(by_name)
+          and "<= $y int" in value_of(by_name),
+          f"a module named in the source answers its declaration: {by_name!r}")
+
+    by_value = interpret(str(CASES / "a_module_answers_its_declaration.viba"), environ_for())
+    check(is_ok(by_value) and "<= $x int" in value_of(by_value)
+          and "<= $y int" in value_of(by_value),
+          f"a module passed as a value answers it too: {by_value!r}")
+
+    by_getter = interpret(str(CASES / "a_getter_answers_the_declaration.viba"), environ_for())
+    check(is_ok(by_getter) and "<= $x int" in value_of(by_getter)
+          and "<= $y int" in value_of(by_getter),
+          f"and `$get_attr` takes the same member: {by_getter!r}")
 
 
 # 环境不是可序列化数据：把它当答案序列化成源码就不是值，整次运行停在程序错上。

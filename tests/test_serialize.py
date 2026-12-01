@@ -1505,6 +1505,34 @@ def run_result_cases():
             expect='* $args (Object\n    * $x 1)')
 
 
+def run_type_piece_cases():
+    """一个声明是类型：成员是类型，不是值。它按类型的写法出去——链拼成一条链、一行。"""
+    from viba.reflect import VObject, access
+    from viba.type import AstNodeType
+    from viba.viba_type_descriptor import descriptor_of
+
+    source = "value = int <- $env Env <= $x int <= $y int\n"
+    body = [n for n in viba_ast.parse(source).body
+            if getattr(n, "name", None) == "value"][0].body
+    node = VObject(access, descriptor_of(AstNodeType(body, None)), body)
+    serialized = serialize.serialize("value", node)
+    check(isinstance(serialized, Ok), f"type piece: gives source ({serialized})")
+    if not isinstance(serialized, Ok):
+        return
+    text = serialized.ok_value
+    check(text == source, f"type piece: chains as one chain ({text!r})")
+    again = [n for n in viba_ast.parse(text).body
+             if getattr(n, "name", None) == "value"][0].body
+    flat = viba_ast.convert_to_chain_style(again)
+    check(" ".join(viba_ast.unparse_type(flat).split())
+          == "int <- $env Env <= $x int <= $y int",
+          f"type piece: parses back to the same chain ({viba_ast.unparse_type(flat)!r})")
+    twice = serialize.serialize("value", VObject(
+        access, descriptor_of(AstNodeType(again, None)), again))
+    check(isinstance(twice, Ok) and twice.ok_value == text,
+          f"type piece: serialized again it is the same source ({twice})")
+
+
 def run():
     for case in (run_case_files, run_empty_container_cases,
                  run_literal_design_cases, run_nil_slot_cases,
@@ -1525,7 +1553,7 @@ def run():
                  run_alias_of_definition_cases, run_sums_in_containers,
                  run_exponent_arguments, run_deep_stress,
                  run_head_nil_becomes_unit, run_inline_member_cases,
-                 run_result_cases):
+                 run_result_cases, run_type_piece_cases):
         case()
     print(f"serialize: {PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0

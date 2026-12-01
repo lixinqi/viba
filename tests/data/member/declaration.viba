@@ -1,0 +1,6 @@
+# A module whose declaration has key parameters: what `.__decl__` answers.
+__decl__ =
+     int
+  <- $env Env
+  <= $x int
+  <= $y int

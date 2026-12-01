@@ -1,0 +1,15 @@
+# 值是模块时，`args.f.__decl__` 也是那条声明链。
+__decl__ =
+     str
+  <- $env Env
+  <- $f Any
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+__impl__ = kind_of << $env args.env << $x args.f.__decl__

@@ -1,0 +1,5 @@
+__decl__ = Any <- $env Env
+
+value = 3
+
+__impl__ = $x value * $y 4

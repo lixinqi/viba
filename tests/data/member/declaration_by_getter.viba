@@ -1,0 +1,15 @@
+# `$get_attr` 取同一个成员，两种写法一个答案。
+__decl__ =
+     str
+  <- $env Env
+  <- $f Any
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+__impl__ = kind_of << $env args.env << $x ($get_attr << args.f << $env nil << "__decl__")

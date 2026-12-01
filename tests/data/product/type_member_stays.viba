@@ -1,0 +1,8 @@
+__decl__ = Any <- $env Env
+
+Point =
+    Object
+  * $x int
+  * $y int
+
+__impl__ = Point

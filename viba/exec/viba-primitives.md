@@ -18,7 +18,7 @@
 |---|---|---|
 | 算子与环境的类型 | `builtin` 这个概念的 69 个成员，`Environment`，以及同一个类型的另一个名字 `Env` | `viba/builtin.viba` |
 | 解释器自己实现 | `$get_attr`、`$get_item`、`$in`、`$len`、`$keys`、`__dyn_call__`、`__get_args__` | `viba/interpret.py` |
-| 内建模块与泛型 | `apply`、`if`、`branch`、`sequential`、`sub_env_run`、`Y`、`y_helper`、`resumable`、`interpret_result`、`type`、`viba_type_descriptor`、`Optional[T]`（`T \| nil`）、`is_closure`、`unclosure` | `viba/` 与 `viba/builtin/` |
+| 内建模块与泛型 | `apply`、`if`、`branch`、`sequential`、`sub_env_run`、`with_in_out_dumped`、`Y`、`y_helper`、`resumable`、`interpret_result`、`type`、`viba_type_descriptor`、`Optional[T]`（`T \| nil`）、`is_closure`、`unclosure` | `viba/` 与 `viba/builtin/` |
 
 同一个成员有两种源码形式：`add` 与 `builtin.add` 是同一次调用，宿主两次拿到的名字都是
 `builtin.add`。谁赢：模块自己给的定义先，然后是 `import` 进来的名字，内建是最后一站 ——
@@ -373,7 +373,7 @@ $len << (10, 20, 30) << $env nil         # 元组按位置数，所以也数得�
 字符串用 `len_str`（第 2.4 节）。
 
 容器有了个数，走一遍才有可能：`$len` 给几段，`$get_item` 给第几段，两者配起来。
-语言里没有循环，走一遍要自己用 `Y` 递归（第 6.5 节）。
+语言里没有循环，走一遍要自己用 `Y` 递归（第 6.6 节）。
 
 ### 4.5 `$keys`
 
@@ -518,7 +518,68 @@ sequential
 （`step0/a/add`，最后一步是 `last/echo`），一个实参一个孩子（`arg0/a/mul`），
 所以一条数据路径只处理一次调用，也能对着代码看回去。
 
-### 6.5 `Y` —— 一个步骤的不动点
+### 6.5 `with_in_out_dumped` —— 调一次函数，把进和出记在它旁边
+
+```viba
+with_in_out_dumped : Any <- $env Env <- $f Any <- $args ...
+```
+
+```viba
+with_in_out_dumped << env << f << $x 3 << $y 4
+# 就是 f << (env.sub_env << env << "run") << $x 3 << $y 4
+```
+
+四个调用各在给它的环境底下一个孩子上，不共用一层：记声明的 `echo` 在 `type`，记实参的 `echo` 在
+`value`，调用本身在 `run`，记答案的 `echo` 在 `result`。调用收到的那份积就是 `value` 上 `echo`
+交出来的那一份，答案就是 `result` 上交回来的那一份。
+
+记录是宿主做的：`echo` 把值写在它跑的那个环境上，再把值交回（[`viba-interpreter.md`](viba-interpreter.md)
+「幂等与快照」）。模块体是
+
+```viba
+func_type =
+     echo
+  << $env type_record
+  << args.f.__decl__
+
+box =
+    Object
+  * $f args.f
+  * $type func_type
+
+given = echo << $env value_record << args.args
+
+called =
+     apply
+  << $env run
+  << box.f
+  << given
+```
+
+`box` 把函数和它的声明装在一起：取 `box.f` 就得先把 `box` 求出来，求 `box` 就逼着 `func_type`
+那一路 `echo` 先跑，声明先写、调用后跑。积的成员是值（[`viba-interpreter.md`](viba-interpreter.md)
+「求值策略」），所以 `$f args.f` 里放的是那个模块、`$type func_type` 里放的是那次 `echo` 跑出来的声明。
+于是一个会记的宿主留下三份：
+
+- `<env>/type/value.viba`：`f` 的声明，一条**类型** `value = …`——`echo` 收到的是
+  `args.f.__decl__`（模块值的声明，模块值带着它的模块），宿主把它原样交回；`put_snapshot` 序列化的
+  时候按类型的写法写：链拼成一条链、一行（`value = int <- $env Env <= $x int <= $y int`）。离线读的人
+  从这里看到 `<=` 哪些参数是关键参数；
+- `<env>/value/value.viba`：这次调用收到的积，一条定义 `value = …` 的快照（按 tag 收齐，`$env`
+  不算）；
+- `<env>/result/value.viba`：它答出来的值，同一个写法。
+
+只会把值交回的宿主什么都不留，这次调用跟不套这个模块一样
+（`tests/test_interpreter_with_in_out_dumped.py` 就是上面那份宿主）。
+
+同一份参数、同一个调用形状跑两次，整棵存储树逐字节一样：落盘的只有这三份，调用自己那条路径
+（`run` 底下的 `apply/…`、被调模块）不写东西。被调的实现如果自己 `put_snapshot`，它的快照落在
+`run` 底下，那时整棵树里就多了它那份账。
+
+`$args ...` 与 `sub_env_run` 一样：链上剩下的实参收成一份积，`apply` 摊开，所以 `f` 收到几个
+实参由给了几个决定；一个实参都不收的调用不是它管的（那种调用直接把环境给它）。
+
+### 6.6 `Y` —— 一个步骤的不动点
 
 ```viba
 Y : Any <- $env Env <- $f Any <- $args ...
@@ -533,9 +594,9 @@ Y << ($sub_env << args.env << "Y") << f << $a 7 << $b 0
 给环境的那一方同时也给出这一层的存储位置，所以已经跑在某条路径上的模块要给 `Y` 一个自己的子环境
 （`args.env.sub_env << args.env << "Y"`）。
 
-### 6.6 按名字取得到、但不是拿来当步骤调的
+### 6.7 按名字取得到、但不是拿来当步骤调的
 
-- `y_helper` 是 `Y` 自己用的下一层（第 6.5 节），`Y` 调用它；程序里不用直接调它。
+- `y_helper` 是 `Y` 自己用的下一层（第 6.6 节），`Y` 调用它；程序里不用直接调它。
 - `resumable` 给出工作清单那两条定义（`ResumableVibaTaskStack`、`ResumableVibaTask`），
   `interpret_result` 给出一次运行的结果与四种停法的声明
   （[`viba/interpret_result.viba`](../interpret_result.viba)），

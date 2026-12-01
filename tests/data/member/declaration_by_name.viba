@@ -1,0 +1,16 @@
+# `declaration.__decl__` 是一条类型引用，求值出来是那条声明链（带 `<=`）。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+import declaration
+
+__impl__ = kind_of << $env args.env << $x declaration.__decl__

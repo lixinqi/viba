@@ -1,0 +1,11 @@
+# 把模块当值传下去：`args.f` 是模块名，`__decl__` 从它身上取。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import declaration
+import declaration_by_value
+
+__impl__ = declaration_by_value << (args.env.sub_env << args.env << "v") << declaration

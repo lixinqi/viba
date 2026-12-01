@@ -1,0 +1,70 @@
+# with_in_out_dumped — call a function, and record what it was given and what it
+# answered beside the call.
+#
+# `with_in_out_dumped << env << f << $x 3 << $y 4` calls `f` with that product,
+# at a child of the environment given (named `run`), and hands the answer back
+# from another child (named `result`). The two records are written by `echo` at
+# children of their own: `type` holds the function's declaration, `value` holds
+# the product the call is given.
+#
+# The recording is the host's. The `type` echo is given the function's
+# declaration (`args.f.__decl__`, a type expression), and the box below holds it
+# with the function: taking `box.f` is what writes the declaration first. The
+# `value` echo is given the product and records it as one snapshot
+# (`put_snapshot`); the `result` echo records the answer. A host whose `echo`
+# only hands back records nothing.
+#
+# `f` comes as a value and the arguments as the product they are given in, the
+# way `sub_env_run` takes them: `$args ...` is one product, and `apply` spreads
+# it back into `<<` links.
+import apply
+
+__decl__ =
+     Any
+  <- $env Env
+  <- $f Any
+  <- $args ...
+
+args = __get_args__ << __decl__
+
+# Each call gets a child of its own: the three echoes and the call itself.
+type_record =
+     args.env.sub_env
+  << args.env
+  << "type"
+
+value_record =
+     args.env.sub_env
+  << args.env
+  << "value"
+
+result_record =
+     args.env.sub_env
+  << args.env
+  << "result"
+
+run = args.env.sub_env << args.env << "run"
+
+# The declaration is echoed first: the host records it. The box holds the
+# function and its declaration together, so taking the function out of the box is
+# what forces the declaration to be written — the dependency runs one way, and
+# the call below is the call it says it is.
+func_type =
+     echo
+  << $env type_record
+  << args.f.__decl__
+
+box =
+    Object
+  * $f args.f
+  * $type func_type
+
+given = echo << $env value_record << args.args
+
+called =
+     apply
+  << $env run
+  << box.f
+  << given
+
+__impl__ = echo << $env result_record << called
