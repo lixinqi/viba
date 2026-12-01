@@ -1,0 +1,5 @@
+# A function the host implements: the module gives only the signature.
+double =
+     int
+  <- $env Env
+  <= $x int

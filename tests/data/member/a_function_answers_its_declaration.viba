@@ -1,0 +1,19 @@
+# 函数值也答自己的声明链：`double` 是个函数，`double.__decl__` 是它那条类型链。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+double =
+     int
+  <- $env Env
+  <= $x int
+
+__impl__ = kind_of << $env args.env << $x double.__decl__

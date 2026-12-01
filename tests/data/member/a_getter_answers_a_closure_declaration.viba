@@ -1,0 +1,21 @@
+# `$get_attr` 取闭包的 `__decl__`，和 `.__decl__` 是同一件事。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+double =
+     int
+  <- $env Env
+  <= $x int
+
+partial = double << $x 6
+
+__impl__ = kind_of << $env args.env << $x ($get_attr << partial << $env nil << "__decl__")

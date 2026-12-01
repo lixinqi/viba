@@ -1,0 +1,19 @@
+# 闭包直接写在表达式里也一样：`(double << $x 6).__decl__` 是剩下的那条链，后面带一条 `{ x is binded to 6 }`。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+double =
+     int
+  <- $env Env
+  <= $x int
+
+__impl__ = kind_of << $env args.env << $x (double << $x 6).__decl__

@@ -1159,15 +1159,22 @@ def _tagged_piece(body, tag):
     return None
 
 
-def _builtin_member_data(inner):
+def _builtin_member_data(inner, name=None):
     """A builtin member's piece in the source as viba data: the call it stands for.
 
     It belongs to no file of its own, so its names resolve in the builtin
-    library (`int`, `Env` and the rest of `viba/builtin.viba`).
+    library (`int`, `Env` and the rest of `viba/builtin.viba`). A member that is
+    a function chain is a function value: it carries its name and the builtin
+    module, so a call on the value runs the member the host implements.
     """
+    function = (VibaFunction(name, BUILTIN_MODULE)
+                if name is not None
+                and isinstance(inner, (viba_ast.Exponent, viba_ast.ExponentChain))
+                else None)
     return Ok(_VibaData(VObject(
         reflect_access,
-        descriptor_of(AstNodeType(inner, BUILTIN_MODULE)), inner)))
+        descriptor_of(AstNodeType(inner, BUILTIN_MODULE)), inner,
+        function=function)))
 
 
 def _never_viba_data():
@@ -2978,11 +2985,17 @@ class _Activation:
             return self._resolve(node.name, scope)
         if isinstance(node, viba_ast.MemberTaken):
             # `a.b` is the dotted name it was: taken as a name, it takes the name path. When the
-            # left side is not a name (an application), it takes the member the application picked.
+            # left side is an application, it takes the member the application picked; any
+            # other left side is a value, and the member is taken from it.
             path = viba_ast.source_path(node)
             if path is not None:
                 return self._resolve(path, scope)
-            return self._application_member(node, scope)
+            if isinstance(node.owner, viba_ast.TypeApp):
+                return self._application_member(node, scope)
+            owner = self.evaluate(node.owner, scope)
+            if _stopped(owner):
+                return owner
+            return self._take_named_member(owner.ok_value, node.name)
         if isinstance(node, viba_ast.HintBlock):
             return VibaProgramErr("a hint block is documentation: it is not a value")
         return VibaProgramErr(f"cannot compute {type(node).__name__}")
@@ -3312,7 +3325,52 @@ class _Activation:
                 return module
             return self._member_of(module.ok_value, value.ok_value.node.data.name,
                                    tag, name)
+        if tag == DEF_NAME:
+            declaration = self._function_declaration(value.ok_value)
+            if declaration is not None:
+                return Ok(declaration)
         return VibaProgramErr(f"{head!r} has no member tagged {wanted!r}")
+
+    def _function_declaration(self, value):
+        """The declaration chain of a function value, or None when it is no function.
+
+        A function value says which function it is (`VibaFunction`): its
+        declaration is that definition's chain — for a builtin operator the
+        member's own signature — taken the way a module's `__decl__` is, as one
+        type piece. A value that is no function, or whose definition has no chain
+        in the source, answers None.
+        """
+        if not isinstance(value, _VibaData):
+            return None
+        function = value.node.function
+        if not isinstance(function, VibaFunction):
+            # A function type taken as a value is its own declaration: `add` is
+            # the builtin member's chain, and the chain is what a reader records.
+            if isinstance(value.node.data, (viba_ast.Exponent,
+                                            viba_ast.ExponentChain)):
+                return value
+            return None
+        module = function.module
+        operator = getattr(module, "operator", None)
+        if operator is not None:
+            body = operator(function.name)
+        else:
+            definition = _definition(module, function.name)
+            body = definition.body if definition is not None else None
+        if not isinstance(body, (viba_ast.Exponent, viba_ast.ExponentChain)):
+            return None
+        given = [tag for tag, _kept in (value.given or [])]
+        if given:
+            # A closure: the declaration is what giving it the kept arguments left
+            # — the slots already given are gone from the chain, and what they were
+            # given is written beside it.
+            body = _remaining_chain(body, given)
+            for hint in _binding_hints(value.given):
+                body = viba_ast.Exponent(body, viba_ast.HintBlock(hint))
+        return _VibaData(VObject(reflect_access,
+                                 descriptor_of(AstNodeType(body, module)),
+                                 body),
+                         source_module=module)
 
     def _imported_name(self, name: str):
         """(module name, rest) when `name` is given through an import."""
@@ -3447,6 +3505,10 @@ class _Activation:
                     return module
                 return self._member_of(module.ok_value, value.node.data.name,
                                        rest, source)
+            if first == DEF_NAME:
+                declaration = self._function_declaration(value)
+                if declaration is not None:
+                    return Ok(declaration)
         return VibaProgramErr(f"no member {rest!r} to take from it")
 
     def _nested_module(self, module, name: str):
@@ -3749,6 +3811,10 @@ class _Activation:
                 if _stopped(module):
                     return module
                 return self._member_of(module.ok_value, value.node.data.name, name, "")
+            if name == DEF_NAME:
+                declaration = self._function_declaration(value)
+                if declaration is not None:
+                    return Ok(declaration)
             return VibaProgramErr(f"no member tagged {tag!r} to take from it")
         return VibaProgramErr(f"{type(value).__name__} has no member tagged {tag!r}")
 
@@ -4649,6 +4715,17 @@ class _Activation:
                         return target, arguments
                 head = got.node.data           # a name kept as a value
                 continue
+            if isinstance(got, _VibaData) and got.node.function is not None:
+                # A function value says which function it is: the call is that
+                # function, taken where it is defined (the builtin library for
+                # the built-in vocabulary).
+                function = got.node.function
+                defining = self._in_module(function.module,
+                                           _bindings_in_source(got))
+                holder = defining if defining is not None else self
+                target = holder._call_target(viba_ast.TypeRef(function.name), scope)
+                if target is not None and not _stopped(target):
+                    return target, arguments
             return Ok(got), arguments
 
     def _call_target(self, name_node, scope):
@@ -4798,7 +4875,7 @@ class _Activation:
         inner = _tagged_piece(found.ok_value.ast_node, tag)
         if inner is None:
             return VibaProgramErr(f"{head!r} has no member tagged {'$' + tag!r}")
-        return _builtin_member_data(inner)
+        return _builtin_member_data(inner, tag)
 
     def _builtin_bare_member(self, name):
         """`add` spelled on its own: the `$add` member of the builtin concept.
@@ -4811,7 +4888,7 @@ class _Activation:
         piece = BUILTIN_MODULE.operator(name)
         if piece is None:
             return None
-        return _builtin_member_data(piece)
+        return _builtin_member_data(piece, name)
 
     def _builtin_bare_call(self, name_node, name):
         """The call a bare builtin member's name stands for, or None.
@@ -4866,6 +4943,12 @@ class _Activation:
             return None
         own = name.rpartition(".")[2]
         member = self._tagged_member(name)
+        if (member is not None and isinstance(member, Ok)
+                and isinstance(member.ok_value, _VibaData)
+                and member.ok_value.node.function is not None):
+            # A function value: the call is the function it says it is, not the
+            # member `own` of the parent concept.
+            return None
         if member is not None and isinstance(member, Ok):
             declared_in = (getattr(member.ok_value, "source_module", None)
                            or self.module)
@@ -6598,6 +6681,61 @@ def _elements(node):
     if isinstance(node, viba_ast.Exponent):
         return _elements(node.result) + [node.argument]
     return [node]
+
+
+def _key_links(node) -> set:
+    """The indexes in `_elements` whose link is `<=` (1 is the first argument)."""
+    if isinstance(node, viba_ast.ExponentChain):
+        return set(node.keys)
+    links = []
+    current = node
+    while isinstance(current, viba_ast.Exponent):
+        links.append(isinstance(current, viba_ast.PureExponent))
+        current = current.result
+    links.reverse()
+    return {index for index, is_key in enumerate(links, start=1) if is_key}
+
+
+def _binding_hints(pairs):
+    """`{ x is binded to 1 }` for each argument a closure was already given.
+
+    The declaration of a closure is what it still asks for; the arguments it was
+    given are gone from the chain, so each is written down beside it in a hint
+    block of its own — one argument per block, so the declaration is read one
+    binding at a time.
+    """
+    hints = []
+    for tag, kept in pairs:
+        piece = "a host value"
+        if isinstance(kept, _VibaData):
+            piece = viba_ast.unparse_type(kept.node.data)
+        name = f"{tag[1:]} " if tag else "an argument "
+        hints.append(f" {name}is binded to {piece} ")
+    return hints
+
+
+def _remaining_chain(body, given_tags):
+    """The chain a closure still asks for: the result, then the slots not given.
+
+    An argument already given is gone from the declaration; the ones left keep
+    the link they had (`<=` stays `<=`). A given argument with no tag fills the
+    next untagged slot, the way the call filled it.
+    """
+    elements = _elements(body)
+    result, arguments = elements[0], elements[1:]
+    keys = _key_links(body)
+    positional = sum(1 for tag in given_tags if tag is None)
+    chain = result
+    for index, element in enumerate(arguments, start=1):
+        tag = element.tag if isinstance(element, viba_ast.Tagged) else None
+        if tag is not None and tag in given_tags:
+            continue
+        if tag is None and positional > 0:
+            positional -= 1
+            continue
+        link = (viba_ast.PureExponent if index in keys else viba_ast.Exponent)
+        chain = link(chain, element)
+    return chain
 
 
 __all__ = ["interpret", "exec", "Environment", "EnvironmentStorage", "EnvironmentCompute",

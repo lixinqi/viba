@@ -1,0 +1,14 @@
+# 内建算子也是函数值：`add.__decl__` 是它自己的签名。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+__impl__ = kind_of << $env args.env << $x add.__decl__

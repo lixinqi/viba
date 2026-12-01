@@ -1,0 +1,22 @@
+# 两个实参都给掉时，每个 binding 一个提示块：`<- { x is binded to 1 }`、`<- { y is binded to 2 }`。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+sum =
+     int
+  <- $env Env
+  <= $x int
+  <= $y int
+
+partial = sum << $x 1 << $y 2
+
+__impl__ = kind_of << $env args.env << $x partial.__decl__

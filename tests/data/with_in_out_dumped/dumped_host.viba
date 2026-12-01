@@ -1,0 +1,12 @@
+__decl__ =
+     int
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import host_owner
+
+__impl__ = with_in_out_dumped
+  << (args.env.sub_env << args.env << "case")
+  << host_owner.double
+  << $x 6

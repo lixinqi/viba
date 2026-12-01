@@ -1,0 +1,21 @@
+# 闭包也答自己的声明链：`partial` 是 `double` 给了一个实参的样子，声明是剩下的那条链，后面带一条 `{ x is binded to 6 }`——`$x` 已经给掉了。
+__decl__ =
+     str
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+kind_of =
+    str
+  <- $env Env
+  <- $x Any
+  <- { the piece as source }
+
+double =
+     int
+  <- $env Env
+  <= $x int
+
+partial = double << $x 6
+
+__impl__ = kind_of << $env args.env << $x partial.__decl__

@@ -55,6 +55,11 @@ def host_for(ran_at):
                 ran_at.append(env.storage.cur_storage_path)
                 return x.value + y.value
             return add
+        if func_name == "double":
+            def double(env, x):
+                ran_at.append(env.storage.cur_storage_path)
+                return x.value * 2
+            return double
         if func_name == "echo":
             def echo(env, x):
                 ran_at.append(env.storage.cur_storage_path)
@@ -95,6 +100,28 @@ def the_dumped_call(tmp: Path):
           f"{(recorded / UNDER_RESULT / 'value.viba').read_text()!r}")
 
 
+def a_host_function_is_dumped(tmp: Path):
+    """宿主实现的函数（模块里只写了签名）也照样记：声明、实参、答案。"""
+    ran_at = []
+    result = interpret(str(CASES / "dumped_host.viba"),
+                       environ_for(tmp / "host", ran_at))
+    check(is_ok(result) and value_of(result) == 12,
+          f"a host function runs through the wrapper: {result!r}")
+    recorded = tmp / "host"
+    check((recorded / UNDER_TYPE / "value.viba").read_text()
+          == "value = int <- $env Env <= $x int\n",
+          f"its declaration is recorded: "
+          f"{(recorded / UNDER_TYPE / 'value.viba').read_text()!r}")
+    check((recorded / UNDER_VALUE / "value.viba").read_text()
+          == "value =\n  $x 6\n",
+          f"its arguments are recorded: "
+          f"{(recorded / UNDER_VALUE / 'value.viba').read_text()!r}")
+    check((recorded / UNDER_RESULT / "value.viba").read_text()
+          == "value =\n  12\n",
+          f"its answer is recorded: "
+          f"{(recorded / UNDER_RESULT / 'value.viba').read_text()!r}")
+
+
 def _tree(store: Path):
     """整棵存储树：相对路径 -> 内容，逐字节。"""
     return {str(path.relative_to(store)): path.read_bytes()
@@ -119,6 +146,7 @@ def the_whole_tree_is_the_same_again(tmp: Path):
 
 def run(tmp: Path):
     the_dumped_call(tmp)
+    a_host_function_is_dumped(tmp)
     the_whole_tree_is_the_same_again(tmp)
 
 

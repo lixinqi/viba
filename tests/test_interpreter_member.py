@@ -62,6 +62,8 @@ def run(tmp: Path):
     _a_member_taken_by_a_name()
     _the_tag_is_not_a_value()
     _a_module_value_answers_its_declaration()
+    _a_function_value_answers_its_declaration()
+    _a_closure_answers_its_declaration()
     _answering_the_environment_is_no_answer(tmp)
     _what_is_not_there_is_reported(tmp)
 
@@ -197,6 +199,40 @@ def _a_module_value_answers_its_declaration():
     check(is_ok(by_getter) and "<= $x int" in value_of(by_getter)
           and "<= $y int" in value_of(by_getter),
           f"and `$get_attr` takes the same member: {by_getter!r}")
+
+
+def _a_function_value_answers_its_declaration():
+    """函数值（本地定义的函数、内建算子）也答 `__decl__`：它自己那条类型链。"""
+    local = interpret(str(CASES / "a_function_answers_its_declaration.viba"),
+                      environ_for())
+    check(is_ok(local) and "<= $x int" in value_of(local),
+          f"a function value answers its declaration: {local!r}")
+    builtin = interpret(str(CASES / "a_builtin_answers_its_declaration.viba"),
+                        environ_for())
+    check(is_ok(builtin) and "$x int" in value_of(builtin)
+          and "$y int" in value_of(builtin),
+          f"a builtin operator answers its declaration: {builtin!r}")
+
+
+def _a_closure_answers_its_declaration():
+    """闭包也答 `__decl__`：给过实参的函数值，答的是它那个函数的声明链。"""
+    named = interpret(str(CASES / "a_closure_answers_its_declaration.viba"),
+                      environ_for())
+    check(is_ok(named) and value_of(named) == "(int <- $env Env) <- { x is binded to 6 }",
+          f"a closure bound to a name answers what is left: {named!r}")
+    direct = interpret(str(CASES / "a_closure_expression_answers_its_declaration.viba"),
+                       environ_for())
+    check(is_ok(direct) and value_of(direct) == "(int <- $env Env) <- { x is binded to 6 }",
+          f"a closure written in the expression answers it too: {direct!r}")
+    getter = interpret(str(CASES / "a_getter_answers_a_closure_declaration.viba"),
+                       environ_for())
+    check(is_ok(getter) and value_of(getter) == "(int <- $env Env) <- { x is binded to 6 }",
+          f"and `$get_attr` takes the same member: {getter!r}")
+    each = interpret(str(CASES / "a_closure_answers_each_binding.viba"),
+                     environ_for())
+    check(is_ok(each) and value_of(each)
+          == "((int <- $env Env) <- { x is binded to 1 }) <- { y is binded to 2 }",
+          f"each binding gets a hint block of its own: {each!r}")
 
 
 # 环境不是可序列化数据：把它当答案序列化成源码就不是值，整次运行停在程序错上。
