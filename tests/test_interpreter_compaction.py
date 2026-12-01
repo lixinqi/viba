@@ -19,13 +19,13 @@
     main/at_100.viba             101 层，链最长 37，链被压缩 14 次，答案是 100
     main/limit_from_a_step.viba  上限是一条定义算出来的，且给 0：模块体做两次
     main/elsewhere.viba          给的环境不在跑的那条链上：什么都不压
-    main/impure_at_100.viba      101 层，每层都问一次宿主那个不纯的步骤
+    main/unstable_at_100.viba      101 层，每层都问一次宿主那个不稳定的步骤
 
 `steps/count_down.viba` 是那个递归步骤：一层算 1（由 `note` 给）加下一层，所以每算一次模块体就
 正好问一次 `note`（宿主给出，并记下这一笔）。宿主记下的笔数因此就是"这一层跑了几次"：链太长时
 模块体会被再做一次，而已经答过的调用不会再做，笔数是一个有界的倍数，不会随重做层层放大。
 
-`steps/impure_count.viba` 是一样的步骤，只是每层先问一次宿主那个不纯的 `tick`：它把自己交给
+`steps/unstable_count.viba` 是一样的步骤，只是每层先问一次宿主那个不稳定的 `tick`：它把自己交给
 `replayed` 落快照，所以问了很多次、真正算过的只有每个数据路径一次 —— 重做给的是同一个答案，
 再跑一次连算都不必算。
 
@@ -61,7 +61,7 @@ RUNS_AT_100 = 100          # 这一步算出来的值：走过的层数
 def host_for(notes, asked, computed):
     """每一步的实现：`branch` 的两个开关、内建算子里这几个、`note`，以及 `tick`。
 
-    `note` 记下这一笔，并答出那个上限（用例文件里它给的是 0）。`tick` 是不纯的那一步：
+    `note` 记下这一笔，并答出那个上限（用例文件里它给的是 0）。`tick` 是不稳定的那一步：
     它把自己交给 `replayed` 落快照，所以每问一次有一笔"问过"（`asked`），
     而真正算过的只有落下快照的那一次（`computed`）。
     """
@@ -79,7 +79,7 @@ def host_for(notes, asked, computed):
                 return 0
             return limit
         if func_name == "tick":
-            # 不纯的那一步：问一次记一次，真正算过的走快照
+            # 不稳定的那一步：问一次记一次，真正算过的走快照
             def tick(env):
                 asked.append(env.storage.cur_storage_path)
                 return replayed(env, lambda: computed.append(
@@ -163,7 +163,7 @@ def run(tmp: Path):
     _a_deep_recursion(tmp)
     _the_compaction_point(tmp)
     _an_environment_the_run_is_not_in(tmp)
-    _an_impure_step_replays(tmp)
+    _an_unstable_step_replays(tmp)
 
 
 def _the_members():
@@ -288,31 +288,31 @@ def _an_environment_the_run_is_not_in(tmp: Path):
           f"got {counting.compactions}")
 
 
-def _an_impure_step_replays(tmp: Path):
-    """重做一份模块体时，不纯的那一步由它的快照回答：问过很多次，算过一次。"""
+def _an_unstable_step_replays(tmp: Path):
+    """重做一份模块体时，不稳定的那一步由它的快照回答：问过很多次，算过一次。"""
     asked: list = []
     computed: list = []
-    store = tmp / "impure"
+    store = tmp / "unstable"
     environ = environ_for(store, [], asked, computed)
-    result = interpret(str(CASES / "main" / "impure_at_100.viba"), environ)
+    result = interpret(str(CASES / "main" / "unstable_at_100.viba"), environ)
     check(is_ok(result) and value_of(result) == RUNS_AT_100,
-          f"impure_at_100: 101 layers answer {RUNS_AT_100}, got {result!r}")
+          f"unstable_at_100: 101 layers answer {RUNS_AT_100}, got {result!r}")
     check(len(computed) == LAYERS_AT_100,
-          f"impure_at_100: {LAYERS_AT_100} layers, {LAYERS_AT_100} computations — one "
+          f"unstable_at_100: {LAYERS_AT_100} layers, {LAYERS_AT_100} computations — one "
           f"snapshot per data path, got {len(computed)}")
     check(len(asked) > len(computed),
-          f"impure_at_100: the body is made again, so the step is asked more often "
+          f"unstable_at_100: the body is made again, so the step is asked more often "
           f"than it computes ({len(asked)} asked, {len(computed)} computed)")
     check(len(set(computed)) == len(computed),
-          "impure_at_100: one computation per data path")
+          "unstable_at_100: one computation per data path")
 
     # 再跑一次：同一批数据路径，快照在那里，一次都不必再算
     again = environ_for(store, [], asked, computed)
-    result = interpret(str(CASES / "main" / "impure_at_100.viba"), again)
+    result = interpret(str(CASES / "main" / "unstable_at_100.viba"), again)
     check(is_ok(result) and value_of(result) == RUNS_AT_100,
-          f"impure_at_100 again: the same answer, got {result!r}")
+          f"unstable_at_100 again: the same answer, got {result!r}")
     check(len(computed) == LAYERS_AT_100,
-          f"impure_at_100 again: the snapshots answer every layer, so nothing is "
+          f"unstable_at_100 again: the snapshots answer every layer, so nothing is "
           f"computed again, got {len(computed)} computations")
 
 

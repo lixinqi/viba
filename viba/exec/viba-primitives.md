@@ -431,6 +431,48 @@ ListLiteral[]                # 空列表
 这三个名字（连 `ListLiteral` / `SetLiteral` / `DictLiteral`）不能拿来定义：定义名和泛型形参里
 出现它们，解析器当场拒。
 
+### 5.1 稳定标记 `stable[T]` 与 `unstable[T]`
+
+两个内建标记，都把值包在 `$value` 底下：
+
+```viba
+stable[T] =
+    tagged[__type__, Object]
+  * $__anchor_yanatuttn__ nil
+  * $value T
+
+unstable[T] =
+    tagged[__type__, Object]
+  * $__anchor_yanatuttn__ nil
+  * $value T
+```
+
+头是 `tagged[__type__, Object]`：带 `__type__` 那个 tag 的单位，写明这是个包装类型；它是积的底，
+不贡献成员。`$__anchor_yanatuttn__` 那个成员是"这个 tag 名不许用"的标记（`yanatuttn` =
+you_are_not_allowed_to_use_this_tag_name，和别的判定用例里那条 `Anchor` 同一个写法）：这一笔让
+类型自成一格，用户写一个成员相同的积也不会恰好是个稳定值，也没有人去自己的源码里拼这个 tag 名。
+
+`x.value` 取出那个 T。类型上两者是同一个结构，区别在标记本身：`stable[A]` 的值可以进 `unstable[B]`
+的位置，反过来不行——这就是静态检查说的"稳定"。稳定函数的结果可以是 `unstable[T]`：稳定的整体
+可以有不稳定的缺口，不稳定的整体可以有稳定的部分。`unstable[$name str * $age stable[int]]` 整份
+记录不稳定，`$age` 那一份稳定（取出来是 `stable[int]`，再 `.value` 才是 `int`）；外层稳定的积里
+也可以有一个 `unstable[...]` 成员。[`viba-style.md`](../core/viba-style.md) 讲设计里怎么写，
+[`viba-static-check-stable-funcs.md`](../core/viba-static-check-stable-funcs.md) 讲检查怎么看。
+
+```viba
+# 一个稳定函数返回不稳定的记录：$name 那份不稳定，$age 那份稳定。
+report =
+     unstable[$name str * $age stable[int]]
+  <- $env Env
+  <= $k int
+
+# 调用它，然后取稳定部分：answer.value 拆开 unstable 那层，.age 拿到
+# stable[int]，再 .value 才是 int。
+answer = report << args.env << $k 7
+
+__impl__ = answer.value.age.value
+```
+
 ## 6. 不用 import 的内建模块
 
 这些模块与泛型按名字就能取，在模块自己的定义与 `import` 之后、`builtin` 之前；
@@ -564,7 +606,7 @@ called =
 - `<env>/type/value.viba`：`f` 的声明，一条**类型** `value = …`——`echo` 收到的是
   `args.f.__decl__`（模块值的声明，模块值带着它的模块），宿主把它原样交回；`put_snapshot` 序列化的
   时候按类型的写法写：链拼成一条链、一行（`value = int <- $env Env <= $x int <= $y int`）。离线读的人
-  从这里看到 `<=` 哪些参数是关键参数；
+  从这里看到 `<=` 哪些参数是稳定参数；
 - `<env>/value/value.viba`：这次调用收到的积，一条定义 `value = …` 的快照（按 tag 收齐，`$env`
   不算）；
 - `<env>/result/value.viba`：它答出来的值，同一个写法。

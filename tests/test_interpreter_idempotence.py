@@ -1,4 +1,4 @@
-"""幂等：结果要能回放，不纯的宿主函数靠 EnvironmentStorage 的快照做到这一点。
+"""幂等：结果要能回放，不稳定的宿主函数靠 EnvironmentStorage 的快照做到这一点。
 
 一次运行的结果可回放，靠的是同一条数据路径上留着上一次的值。快照是序列化的 viba 数据，
 放在 `store_root_dir` 底下；`tmp_env` 的路径每次都不同，所以挂在它底下的调用回放不到——
@@ -43,7 +43,7 @@ def run(tmp: Path):
 
 
 def _snapshots_and_replay(tmp: Path):
-    """同一个 store 跑两遍：值相同，不纯的那条路只走一次。"""
+    """同一个 store 跑两遍：值相同，不稳定的那条路只走一次。"""
     store = tmp / "store"
     calls = []
 
@@ -62,12 +62,12 @@ def _snapshots_and_replay(tmp: Path):
     first = interpret(source, fresh_environ())
     check(is_ok(first), f"the first run computes: {first!r}")
     first_value = value_of(first)
-    check(calls == [1], f"and the impure function ran once: {calls}")
+    check(calls == [1], f"and the unstable function ran once: {calls}")
 
     second = interpret(source, fresh_environ())
     check(is_ok(second) and value_of(second) == first_value,
           f"the second run answers the first run's value: {second!r}")
-    check(calls == [1], f"the impure function is not called again: {calls}")
+    check(calls == [1], f"the unstable function is not called again: {calls}")
 
     # 快照是序列化的 viba 数据，摆在那里，可以反序列化回来
     environ = fresh_environ()
@@ -137,7 +137,7 @@ def _store_text(tmp: Path):
 
 
 def _tmp_paths_never_replay(tmp: Path):
-    """tmp_env 的随机路径不许用来存要回放的东西：它是给纯函数和无返回值用的。
+    """tmp_env 的随机路径不许用来存要回放的东西：它是给稳定函数和无返回值用的。
 
     一个需要幂等的函数如果挂在 tmp_env 底下，回放永远命中不了——每次的路径
     都是新的，快照会一次次存进不同的 tmp_ 目录。幂等检查因此失败，这正是给用户

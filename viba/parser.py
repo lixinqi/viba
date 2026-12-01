@@ -725,8 +725,8 @@ if __name__ == "__main__":
         # 1-5: Basic Algebraic Identities & Atomic Types
         ("IdentitySum = A | never", "Sum with identity zero"),
         ("IdentityProd = A * nil", "Product with identity unit"),
-        ("UnitOnly = nil", "Pure unit type"),
-        ("BottomOnly = never", "Pure bottom type"),
+        ("UnitOnly = nil", "The unit type alone"),
+        ("BottomOnly = never", "The bottom type alone"),
         ("Variadic = A | B | ...", "Open sum type with ellipsis"),
         # 6-10: Literals & Constants
         ("ConfigInt = 42", "Integer literal"),
@@ -767,8 +767,8 @@ if __name__ == "__main__":
         ),
         # 16-21: Exponents & Currying (Higher-order types)
         ("MapType = B <- A", "Simple function/exponent"),
-        ("Pure = A <- B <= C", "A key argument after an ordinary one"),
-        ("PureChain = A <= B <= C", "A chain of key arguments"),
+        ("Stable = A <- B <= C", "A stable argument after an ordinary one"),
+        ("StableChain = A <= B <= C", "A chain of stable arguments"),
         ("Curried = C <- B <- A", "Nested currying (Left-associative)"),
         (
             "ComplexExponent = (Out | Error) <- In * Config",
@@ -1023,7 +1023,7 @@ if __name__ == "__main__":
         for directory, name in ((core, "viba-reference.md"), (core, "viba-style.md"),
                                 (core, "viba-pattern.md"),
                                 (core, "viba-is-sub-type.md"),
-                                (core, "viba-static-check-pure-funcs.md"),
+                                (core, "viba-static-check-stable-funcs.md"),
                                 (core, "viba_builder.md"),
                                 (data, "viba-data.md"), (data, "viba-reflect.md"),
                                 (data, "viba-serialize.md"), (data, "viba-is-complete.md"),

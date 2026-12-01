@@ -181,13 +181,13 @@ def run() -> None:
                  "chain_indent_pipe.viba", "chain_indent_star.viba",
                  "chain_indent_arrow.viba", "chain_indent_lshift.viba",
                  "exponent_result.viba", "partial_function.viba",
-                 "pure_chain.viba", "field_comments.viba"):
+                 "stable_chain.viba", "field_comments.viba"):
         check(lint_source(fixed(name), "fixed.viba") == [],
               f"the fixer lays out {name}")
 
-    check("<= $b str" in fixed("pure_chain.viba"),
+    check("<= $b str" in fixed("stable_chain.viba"),
           "a key link keeps its `<=` when the chain folds")
-    check("  <- $a int" in fixed("pure_chain.viba"),
+    check("  <- $a int" in fixed("stable_chain.viba"),
           "an ordinary link keeps its `<-` beside the key links")
     document = (CASES / "document.viba.md").read_text()
     fixed_document = fix_markdown(document)
@@ -324,7 +324,7 @@ def run() -> None:
     check("      << $a 1\n" in fixed("expression_partial.viba"),
           "the << of a partial application stays two spaces past the base")
     check(fixed("expression_tag.viba") == (CASES / "expression_tag.viba").read_text(),
-          "a pure tag chain is left on one line")
+          "a tag-only chain is left on one line")
     for name in ("short_exponent.viba", "short_partial.viba", "short_expression.viba"):
         check(lint_source((CASES / name).read_text(), name) == [],
               f"a short <-/<< chain stays on one line: {name}")

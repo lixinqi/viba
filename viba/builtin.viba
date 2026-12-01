@@ -596,3 +596,24 @@ builtin =
       <- $x str
       <- { the number the string has }
     )
+
+# The stability markers. `stable[T]` is a value of T that is stable; `unstable[T]`
+# is one that is not — the escape hatch of a stable function, whose result may be
+# unstable while parts of it are marked `stable[A]`
+# (`unstable[$name str * $age stable[int]]`). Both hold the value under `$value`:
+# `x.value` is the T, so a mark travels inside the value its type describes and
+# the static checker reads the mark from the source.
+#
+# The `$__anchor_yanatuttn__` member is the "you are not allowed to use this tag
+# name" marker (yanatuttn = you are not allowed to use this tag name): it keeps
+# the type its own structure, so a product spelled with the same members is no
+# stable value, and nobody spells the tag in a source of their own.
+stable[T] =
+    tagged[__type__, Object]
+  * $__anchor_yanatuttn__ nil
+  * $value T
+
+unstable[T] =
+    tagged[__type__, Object]
+  * $__anchor_yanatuttn__ nil
+  * $value T

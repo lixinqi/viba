@@ -1,0 +1,14 @@
+__decl__ =
+     unstable[$name str * $age stable[int]]
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+__impl__ =
+    Object
+  * $value
+    (
+        $name "x"
+      * $age (Object * $value args.x)
+    )

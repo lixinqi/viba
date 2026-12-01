@@ -28,7 +28,7 @@ A compound type expression in parentheses folds too: `$foo ($bar int * $nice
 str)` becomes a block, its base two spaces past the line that opened it; an
 exponent's result and a partial application's function sit three spaces past
 `<-` / `<<`, and the closing `)` stands on a line of its own in the base column.
-A pure tag chain (`$foo ($bar ($foobar int))`) stays on one line,
+A tag-only chain (`$foo ($bar ($foobar int))`) stays on one line,
 and so does a short sum (`(int | nil)`); a short sum folded into a block is
 reported (`expression-unfold`) and the fixer puts it back on one line. A folded
 sum is led by `Oneof`, its first branch a `|` member, and a misindented block is
@@ -1619,7 +1619,7 @@ def _reindent_expression_blocks(lines: Sequence[str]) -> List[str]:
 
 
 def _check_expression_folds(lines: Sequence[_Line], path: str) -> List[Violation]:
-    """A compound expression in `(...)` must fold; a pure tag chain does not."""
+    """A compound expression in `(...)` must fold; a tag-only chain does not."""
     found: List[Violation] = []
     code_lines = _code_lines(lines)
     for code in code_lines:

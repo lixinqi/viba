@@ -1475,7 +1475,21 @@ class _Checker:
     # of dict[k_union, v_union]. Containment, not name equality.
     _LITERAL_OF = {"list": "ListLiteral", "set": "SetLiteral", "dict": "DictLiteral"}
 
+    # The stability markers: `stable[A]` is a value that is stable, `unstable[A]`
+    # one that is not. A stable value fits an unstable position — the stronger
+    # guarantee answers the weaker one — and an unstable value does not fit a
+    # stable position, which is the escape the type spells out.
+    _MARKERS = ("stable", "unstable")
+
     def _walk_typeapps(self, sn, s_mod, sp, p_mod) -> bool:
+        sub_marker = self._stability_marker(sn, s_mod, "sub")
+        sup_marker = self._stability_marker(sp, p_mod, "sup")
+        if sub_marker is not None and sup_marker is not None:
+            if sub_marker == "unstable" and sup_marker == "stable":
+                return False
+            if len(sn.args) != 1 or len(sp.args) != 1:
+                return False
+            return self._walk(sn.args[0], s_mod, sp.args[0], p_mod)
         sub_c = self._resolve_constructor(sn.constructor, s_mod, "sub")
         sup_c = self._resolve_constructor(sp.constructor, p_mod, "sup")
         if self._literal_resident(sn, s_mod, sub_c, sp, p_mod, sup_c):
@@ -1540,6 +1554,18 @@ class _Checker:
         keys_ok = self._walk(k, s_mod, key_t, p_mod)
         vals_ok = self._walk(v, s_mod, val_t, p_mod)
         return keys_ok and vals_ok
+
+    def _stability_marker(self, node, module: ModuleType, side: str):
+        """`stable` / `unstable` when this application is the built-in marker's,
+        None for every other constructor."""
+        name = node.constructor
+        if name not in self._MARKERS:
+            return None
+        resolved = self._resolve_name(name, module, side)
+        if not isinstance(resolved, Ok):
+            return None
+        container = getattr(resolved.ok_value, "container_module", None)
+        return name if container is BUILTIN_MODULE else None
 
     def _resolve_constructor(self, name: str, module: ModuleType, side: str):
         resolved = self._resolve_name(name, module, side)

@@ -1,10 +1,10 @@
-"""Tests for static_check_pure_funcs.
+"""Tests for static_check_stable_funcs.
 
 Each case writes a small module into a temporary directory and asks the check
-about it. `Ok(None)` is "every function here is pure"; an `Err` names the first
+about it. `Ok(None)` is "every function here is stable"; an `Err` names the first
 thing that is not.
 
-    python3 tests/test_static_check_pure_funcs.py
+    python3 tests/test_static_check_stable_funcs.py
 """
 
 import sys
@@ -13,13 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from viba.static_check_pure_funcs import static_check_pure_funcs
+from viba.static_check_stable_funcs import static_check_stable_funcs
 from viba.type import Err, Ok
 from viba.wiki import markdown
 
 PASS = FAIL = 0
 
-PURE = """__decl__ =
+STABLE = """__decl__ =
     int
   <- $env Env
   <= $k int
@@ -34,7 +34,7 @@ args = __get_args__ << __decl__
 __impl__ = args.k
 """
 
-IMPURE = """__decl__ =
+UNSTABLE = """__decl__ =
     int
   <- $env Env
 
@@ -105,10 +105,10 @@ import env_owner
 
 __impl__ = env_owner.env_func << (args.env.sub_env << args.env << "env_owner") << args.n
 """)
-        write("pure", PURE)
-        write("impure", IMPURE)
+        write("stable_module", STABLE)
+        write("unstable_module", UNSTABLE)
         write("types", "Point = Object * $x int * $y int\n")
-        write("nonkey", """__decl__ =
+        write("nonstable", """__decl__ =
     int
   <- $env Env
   <- $b int
@@ -118,7 +118,7 @@ args = __get_args__ << __decl__
 
 __impl__ = args.b
 """)
-        write("local_impure", """__decl__ =
+        write("local_unstable", """__decl__ =
     int
   <- $env Env
   <= $k int
@@ -129,7 +129,7 @@ args = __get_args__ << __decl__
 
 __impl__ = g << args.env << args.k
 """)
-        write("local_pure", """__decl__ =
+        write("local_stable", """__decl__ =
     int
   <- $env Env
   <= $k int
@@ -143,38 +143,38 @@ args = __get_args__ << __decl__
 
 __impl__ = g << args.env << args.k
 """)
-        write("calls_pure", """__decl__ =
+        write("calls_stable", """__decl__ =
     int
   <- $env Env
   <= $k int
 
 args = __get_args__ << __decl__
 
-import pure
+import stable_module
 
-__impl__ = pure << (args.env.sub_env << args.env << "pure") << args.k
+__impl__ = stable_module << (args.env.sub_env << args.env << "stable_module") << args.k
 """)
-        write("calls_impure", """__decl__ =
+        write("calls_unstable", """__decl__ =
     int
   <- $env Env
   <= $k int
 
 args = __get_args__ << __decl__
 
-import impure
+import unstable_module
 
-__impl__ = impure << (args.env.sub_env << args.env << "impure")
+__impl__ = unstable_module << (args.env.sub_env << args.env << "unstable_module")
 """)
-        write("member_pure", """__decl__ =
+        write("member_stable", """__decl__ =
     int
   <- $env Env
   <= $k int
 
 args = __get_args__ << __decl__
 
-import pure
+import stable_module
 
-__impl__ = pure.f << (args.env.sub_env << args.env << "pure") << args.k
+__impl__ = stable_module.f << (args.env.sub_env << args.env << "stable_module") << args.k
 """)
         write("dynamic", """__decl__ =
     int
@@ -203,14 +203,257 @@ args = __get_args__ << __decl__
 
 __impl__ = args.k
 """)
-        def run(name: str):
-            return static_check_pure_funcs([str(directory)], name)
+        write("generic_unstable", """g[T] =
+     int
+  <- $env Env
+  <- $x T
+""")
+        write("nonstable_member", """__decl__ =
+     int
+  <- $env Env
+  <- $other (Object * $x int)
+  <= $k int
 
-        passes("a pure module passes", run("pure"))
+args = __get_args__ << __decl__
+
+__impl__ = add << args.env << args.other.x << args.k
+""")
+        write("env_key_local", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+     int
+  <- $x int
+  <= $env Env
+
+args = __get_args__ << __decl__
+
+__impl__ = add << args.env << args.k << 1
+""")
+        write("env_data_member", """__decl__ =
+    int
+  <- $env Env
+  <= $n int
+
+args = __get_args__ << __decl__
+
+__impl__ = args.env.sub_env
+""")
+        write("env_data_root", """__decl__ =
+    int
+  <- $env Env
+  <= $n int
+
+args = __get_args__ << __decl__
+
+__impl__ = args.env.root
+""")
+        write("member_owner", """f = int <- $env Env <- $x int
+""")
+        write("member_unstable", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+args = __get_args__ << __decl__
+
+import member_owner
+
+__impl__ = member_owner.f << (args.env.sub_env << args.env << "member_owner") << args.k
+""")
+        write("deep_unstable_parameter", """__decl__ =
+     int
+  <- $env Env
+  <= $k (int * (str * unstable[int]))
+
+args = __get_args__ << __decl__
+
+__impl__ = 1
+""")
+        write("unstable_as_given", """__decl__ =
+     int
+  <- $env Env
+  <- $k unstable[int]
+  <= $n int
+
+args = __get_args__ << __decl__
+
+__impl__ = 1
+""")
+        write("unstable_parameter", """__decl__ =
+    int
+  <- $env Env
+  <= $k unstable[int]
+
+args = __get_args__ << __decl__
+
+__impl__ = args.k.value
+""")
+        write("deep_stable_argument", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+    int
+  <- $env Env
+  <= $x int
+
+h =
+    int
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+__impl__ = g << args.env << (h << args.env << (g << args.env << args.k))
+""")
+        write("deep_unstable_argument", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+    int
+  <- $env Env
+  <= $x int
+
+h =
+    int
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+import escape
+
+answer = escape << (args.env.sub_env << args.env << "escape") << $x args.k
+
+__impl__ = g << args.env << (h << args.env << answer)
+""")
+        write("escape", """__decl__ =
+    unstable[int]
+  <- $env Env
+  <= $k int
+
+args = __get_args__ << __decl__
+
+__impl__ =
+    Object
+  * $value args.k
+""")
+        write("calls_escape_answer", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+    int
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+import escape
+
+answer = escape << (args.env.sub_env << args.env << "escape") << $x args.k
+
+__impl__ = g << args.env << $x answer
+""")
+        write("calls_escape_payload", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+    int
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+import escape
+
+answer = escape << (args.env.sub_env << args.env << "escape") << $x args.k
+
+__impl__ = g << args.env << $x answer.value
+""")
+        write("parts_escape", """__decl__ =
+    unstable[$name str * $age stable[int]]
+  <- $env Env
+  <= $k int
+
+args = __get_args__ << __decl__
+
+__impl__ =
+    Object
+  * $value
+    (
+        $name "x"
+      * $age (Object * $value args.k)
+    )
+""")
+        write("calls_escape_stable_part", """__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+g =
+    int
+  <- $env Env
+  <= $x int
+
+args = __get_args__ << __decl__
+
+import parts_escape
+
+answer = parts_escape << (args.env.sub_env << args.env << "parts_escape") << $x args.k
+
+__impl__ = g << args.env << $x answer.value.age.value
+""")
+        write("nested_escape", """__decl__ =
+    (
+        Object
+      * $title str
+      * $payload unstable[$name str * $age stable[int]]
+    )
+  <- $env Env
+  <= $k int
+
+args = __get_args__ << __decl__
+
+__impl__ =
+    Object
+  * $title "card"
+  * $payload
+    (
+        Object
+      * $value
+        (
+            $name "x"
+          * $age (Object * $value args.k)
+        )
+    )
+""")
+        write("nested_unstable_parameter", """__decl__ =
+    int
+  <- $env Env
+  <= $k (int * unstable[str])
+
+args = __get_args__ << __decl__
+
+__impl__ = 1
+""")
+        def run(name: str):
+            return static_check_stable_funcs([str(directory)], name)
+
+        passes("a stable module passes", run("stable_module"))
         passes("a module of types only passes", run("types"))
-        passes("a call to a pure module passes", run("calls_pure"))
-        passes("a call to a local pure function passes", run("local_pure"))
-        passes("a member of a pure module passes", run("member_pure"))
+        passes("a call to a stable module passes", run("calls_stable"))
+        passes("a call to a local stable function passes", run("local_stable"))
+        passes("a member of a stable module passes", run("member_stable"))
         passes("a builtin operator passes", run("builtin"))
         passes("reading $env passes", run("env_read"))
         def fails_at(name: str, result, fragment: str, where: str):
@@ -218,29 +461,71 @@ __impl__ = args.k
             check(f"{name}: the answer points at {where}",
                   isinstance(result, Err) and where in result.msg, True)
 
-        fails_at("a module whose __decl__ has no key fails", run("impure"),
-                 "no parameter is marked", at("impure", "__decl__ ="))
-        fails_at("a local function without a key fails", run("local_impure"),
-                 "g is no pure function", at("local_impure", "g ="))
-        fails_at("reading a non-key argument fails", run("nonkey"),
-                 "args.b", at("nonkey", "__impl__ = args.b"))
-        fails_at("a call to an impure module fails", run("calls_impure"),
-                 "no pure function module", at("impure", "__decl__ ="))
+        fails_at("a module whose __decl__ has no key fails", run("unstable_module"),
+                 "no parameter is marked", at("unstable_module", "__decl__ ="))
+        fails_at("a generic function without a key fails", run("generic_unstable"),
+                 "no parameter is marked", at("generic_unstable", "g[T] ="))
+        fails_at("a local function without a key fails", run("local_unstable"),
+                 "g is no stable function", at("local_unstable", "g ="))
+        fails_at("reading a non-key argument fails", run("nonstable"),
+                 "args.b", at("nonstable", "__impl__ = args.b"))
+        fails_at("reading a member of a non-key argument fails",
+                 run("nonstable_member"), "args.other",
+                 at("nonstable_member", "args.other.x"))
+        fails_at("a call to an unstable member fails", run("member_unstable"),
+                 "is no stable function", at("member_owner", "f = int"))
+        fails_at("a call to an unstable module fails", run("calls_unstable"),
+                 "no stable function module", at("unstable_module", "__decl__ ="))
+        fails_at("a stable parameter cannot be unstable",
+                 run("unstable_parameter"),
+                 "carries no", at("unstable_parameter", "<= $k unstable[int]"))
+        fails_at("an unstable answer is not an argument", run("calls_escape_answer"),
+                 "is an unstable answer", at("calls_escape_answer", "__impl__"))
+        fails_at("the payload of an unstable answer is no argument either",
+                 run("calls_escape_payload"), "is an unstable answer",
+                 at("calls_escape_payload", "__impl__"))
+        passes("a stable part of an unstable answer is an argument",
+               run("calls_escape_stable_part"))
+        passes("three levels of nested stable calls are arguments",
+               run("deep_stable_argument"))
+        fails_at("an unstable answer three levels down is no argument",
+                 run("deep_unstable_argument"), "is an unstable answer",
+                 at("deep_unstable_argument", "__impl__"))
+        passes("an unstable part inside a stable product is the escape",
+               run("nested_escape"))
+        passes("the escape itself passes", run("escape"))
+        passes("an unstable answer with a stable part passes", run("parts_escape"))
+        fails_at("a nested unstable parameter is no stable parameter",
+                 run("nested_unstable_parameter"),
+                 "carries no", at("nested_unstable_parameter", "<= $k (int * unstable[str])"))
+        fails_at("a deep unstable parameter is no stable parameter",
+                 run("deep_unstable_parameter"),
+                 "carries no",
+                 at("deep_unstable_parameter", "<= $k (int * (str * unstable[int]))"))
+        passes("an unstable parameter given with `<-` passes",
+               run("unstable_as_given"))
         fails_at("a call through an argument fails", run("dynamic"),
                  "goes through an argument", at("dynamic", "__impl__ = args.f"))
-        fails_at("a member marking $env as a key fails", run("env_member"),
-                 "marks $env as a key parameter", at("env_owner", "<= $env Env"))
+        fails_at("a member marking $env as a stable parameter fails", run("env_member"),
+                 "marks $env as a stable parameter", at("env_owner", "<= $env Env"))
+        fails_at("marking $env deeper in a chain fails", run("env_key_local"),
+                 "marks $env as a stable parameter", at("env_key_local", "<= $env Env"))
         fails_at("reading an environment member fails", run("env_data"),
                  "args.env.viba_path", at("env_data", "args.env.viba_path"))
+        fails_at("reading another environment member fails", run("env_data_root"),
+                 "args.env.root", at("env_data_root", "args.env.root"))
+        fails_at("reading an environment member without calling it fails",
+                 run("env_data_member"), "args.env.sub_env",
+                 at("env_data_member", "args.env.sub_env"))
 
         # The hierarchy document: 27 modules, six levels at the longest.
-        hierarchy = Path(__file__).resolve().parent / "data" / "static_check_pure_funcs"
+        hierarchy = Path(__file__).resolve().parent / "data" / "static_check_stable_funcs"
         hierarchy_document = hierarchy / "hierarchy.viba.md"
         check("the hierarchy document is one directory's document",
               hierarchy_document.exists(), True)
 
         def run_hierarchy(name: str):
-            return static_check_pure_funcs([str(hierarchy)], f"hierarchy.{name}")
+            return static_check_stable_funcs([str(hierarchy)], f"hierarchy.{name}")
 
         def named(*names):
             return [f"hierarchy.{name}" for name in names]
@@ -252,7 +537,7 @@ __impl__ = args.k
             ("stage3", True, []),
             ("stage4", True, []),
             ("leaf", True, []),
-            ("keys_top", True, []),
+            ("stable_top", True, []),
             ("env_only", True, []),
             ("types_only", True, []),
             ("member_good", True, []),
@@ -281,14 +566,14 @@ __impl__ = args.k
              named("dyn_top", "dyn_stage1") + ["goes through an argument"]),
             ("dyn_stage1", False,
              named("dyn_stage1") + ["goes through an argument"]),
-            ("local_top", False, named("local_top") + ["step is no pure function"]),
-            ("shared", False, named("shared") + ["impure_func is no pure function"]),
+            ("local_top", False, named("local_top") + ["step is no stable function"]),
+            ("shared", False, named("shared") + ["unstable_func is no stable function"]),
             ("member_top", False,
-             named("member_top") + ["shared.impure_func", "no parameter is marked"]),
+             named("member_top") + ["shared.unstable_func", "no parameter is marked"]),
             ("env_key", False,
-             named("env_key") + ["marks $env as a key parameter"]),
+             named("env_key") + ["marks $env as a stable parameter"]),
             ("env_key_local", False,
-             named("env_key_local") + ["f marks $env as a key parameter"]),
+             named("env_key_local") + ["f marks $env as a stable parameter"]),
             ("env_read", False,
              named("env_read") + ["args.env.viba_path",
                                   "environment only runs the call"]),
@@ -307,8 +592,8 @@ __impl__ = args.k
             "dyn_top": ("dyn_stage1.viba", "__impl__ = args.f"),
             "dyn_stage1": ("dyn_stage1.viba", "__impl__ = args.f"),
             "local_top": ("local_top.viba", "step ="),
-            "shared": ("shared.viba", "impure_func ="),
-            "member_top": ("shared.viba", "impure_func ="),
+            "shared": ("shared.viba", "unstable_func ="),
+            "member_top": ("shared.viba", "unstable_func ="),
             "env_key": ("env_key.viba", "<= $env Env"),
             "env_key_local": ("env_key_local.viba", "<= $env Env"),
             "env_read": ("env_read.viba",
@@ -323,12 +608,12 @@ __impl__ = args.k
                     return line
             raise AssertionError(f"{marker!r} is not in {section}")
 
-        for name, is_pure, fragments in hierarchy_cases:
+        for name, is_stable, fragments in hierarchy_cases:
             result = run_hierarchy(name)
-            if is_pure:
-                passes(f"hierarchy.{name} is pure", result)
+            if is_stable:
+                passes(f"hierarchy.{name} is stable", result)
             else:
-                check(f"hierarchy.{name} is not pure", isinstance(result, Err), True)
+                check(f"hierarchy.{name} is not stable", isinstance(result, Err), True)
                 for fragment in fragments:
                     check(f"hierarchy.{name}: the answer names {fragment!r}",
                           fragment in result.msg, True)
@@ -389,7 +674,7 @@ args = __get_args__ << __decl__
 
 __impl__ = args.f << args.env
 """,
-            "local-impure": """__decl__ =
+            "local-unstable_module": """__decl__ =
     int
   <- $env Env
   <= $n int
@@ -419,12 +704,12 @@ __impl__ = step << args.env << args.n
             where = Path(root)
             for depth in range(2, 7):
                 write_chain(where, depth)
-                passes(f"a generated chain of {depth} pure levels passes",
-                       static_check_pure_funcs([root], "level1"))
+                passes(f"a generated chain of {depth} stable_module levels passes",
+                       static_check_stable_funcs([root], "level1"))
                 for fault in faults:
                     for level in range(1, depth + 1):
                         write_chain(where, depth, fault, level)
-                        result = static_check_pure_funcs([root], "level1")
+                        result = static_check_stable_funcs([root], "level1")
                         check(f"a {depth}-level chain with {fault} at {level} fails",
                               isinstance(result, Err), True)
                         check(f"{depth}/l{fault}/{level}: every caller is named",
@@ -433,14 +718,14 @@ __impl__ = step << args.env << args.n
 
         # The entry's own input
         fails("viba_path must be a list of strings",
-              static_check_pure_funcs("/tmp", "pure"), "viba_path")
+              static_check_stable_funcs("/tmp", "stable_module"), "viba_path")
         fails("the module name must be a dotted string",
-              static_check_pure_funcs([str(directory)], ""), "module name")
+              static_check_stable_funcs([str(directory)], ""), "module name")
         fails("a module that does not load fails",
-              static_check_pure_funcs([str(directory)], "nope"),
+              static_check_stable_funcs([str(directory)], "nope"),
               "cannot read the module")
 
-    print(f"\nstatic_check_pure_funcs: {PASS} passed, {FAIL} failed")
+    print(f"\nstatic_check_stable_funcs: {PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 
 

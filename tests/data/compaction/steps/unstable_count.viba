@@ -1,4 +1,4 @@
-# steps/impure_count.viba —— 一步 impure_count：每层先问一次宿主那个不纯的步骤（`tick`），
+# steps/unstable_count.viba —— 一步 unstable_count：每层先问一次宿主那个不稳定的步骤（`tick`），
 # 再往下走一层，答案是走过的层数。
 #
 # 链太长时模块体会被再做一次，`tick` 因此被问好几次；可回放的那一步走 `replayed`
@@ -14,7 +14,7 @@ tick =
 __decl__ =
     int
   <- $env Env
-  <- $impure_count Any
+  <- $unstable_count Any
   <- $n int
 
 args = __get_args__ << __decl__
@@ -23,7 +23,7 @@ one = tick << $env args.env
 base = sub << $env args.env << $x one << $y 1
 small = lt << $env args.env << $x args.n << $y 1
 below = sub << $env args.env << $x args.n << $y 1
-deeper = args.impure_count << ($sub_env << args.env << "deeper") << $n below
+deeper = args.unstable_count << ($sub_env << args.env << "deeper") << $n below
 
 __impl__ =
   Oneof

@@ -1,0 +1,15 @@
+__decl__ =
+    Any
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+box =
+    Object
+  * $value
+    (
+        $name "x"
+      * $age (Object * $value 3)
+    )
+
+__impl__ = box.value.age.value

@@ -1,14 +1,14 @@
-纯函数检查的调用层次。每一节是一份 `.viba` 文件，合起来是 `hierarchy/` 这个目录。
+稳定函数检查的调用层次。每一节是一份 `.viba` 文件，合起来是 `hierarchy/` 这个目录。
 
 - 正例主链：`top -> stage1 -> stage2 -> stage3 -> stage4 -> leaf`，六层。
 - 反例一：`bad_top -> … -> bad_leaf`，六层，叶子没有 `<=`。
 - 反例二：`nonkey_top -> … -> nonkey_stage3`，四层，第四层读 `args.other`。
 - 反例三：`dyn_top -> dyn_stage1`，第二层调参数里装着的函数。
-- 反例四：`local_top`，自己的 `step` 不纯。
-- 反例五：`member_top` 调 `shared.impure_func`。
-- 反例六：`env_key`、`env_key_local`，把 `$env` 写成关键参数。
+- 反例四：`local_top`，自己的 `step` 不稳定。
+- 反例五：`member_top` 调 `shared.unstable_func`。
+- 反例六：`env_key`、`env_key_local`，把 `$env` 写成稳定参数。
 - 反例七：`env_read`，把 `args.env.viba_path` 当数据读。
-- 其它正例：`keys_top`（带 tag 和不带 tag 的关键参数混用）、`env_only`、`types_only`、`member_good`、`cycle_a` / `cycle_b`。
+- 其它正例：`stable_top`（带 tag 和不带 tag 的稳定参数混用）、`env_only`、`types_only`、`member_good`、`cycle_a` / `cycle_b`。
 
 ## `top.viba`
 
@@ -177,7 +177,7 @@ __impl__ = leaf
 
 ## `leaf.viba`
 
-正例六层链的第 6 层，也是底：两个关键参数都读。
+正例六层链的第 6 层，也是底：两个稳定参数都读。
 
 ```viba
 __decl__ =
@@ -485,7 +485,7 @@ __impl__ = nonkey_stage3
 
 ## `nonkey_stage3.viba`
 
-第 4 层：读了非关键参数 `args.other`。
+第 4 层：读了非稳定参数 `args.other`。
 
 ```viba
 __decl__ =
@@ -549,7 +549,7 @@ __impl__ = args.f << args.env
 
 ## `local_top.viba`
 
-反例四：这一层自己定义的 `step` 没有关键参数。
+反例四：这一层自己定义的 `step` 没有稳定参数。
 
 ```viba
 __decl__ =
@@ -569,7 +569,7 @@ __impl__ = step << args.env << args.n
 
 ## `shared.viba`
 
-两个成员函数：`good_func` 纯，`impure_func` 不纯。
+两个成员函数：`good_func` 稳定，`unstable_func` 不稳定。
 
 ```viba
 __decl__ =
@@ -582,7 +582,7 @@ good_func =
   <- $env Env
   <= $x int
 
-impure_func =
+unstable_func =
     int
   <- $env Env
   <- $x int
@@ -611,7 +611,7 @@ __impl__ = shared.good_func << (args.env.sub_env << args.env << "shared") << arg
 
 ## `member_top.viba`
 
-反例五：调 `shared.impure_func`。
+反例五：调 `shared.unstable_func`。
 
 ```viba
 __decl__ =
@@ -623,12 +623,12 @@ args = __get_args__ << __decl__
 
 import hierarchy.shared
 
-__impl__ = shared.impure_func << (args.env.sub_env << args.env << "shared") << args.n
+__impl__ = shared.unstable_func << (args.env.sub_env << args.env << "shared") << args.n
 ```
 
 ## `cycle_a.viba`
 
-正例：和 `cycle_b` 互相调用，两边都纯。
+正例：和 `cycle_b` 互相调用，两边都稳定。
 
 ```viba
 __decl__ =
@@ -660,9 +660,9 @@ import hierarchy.cycle_a
 __impl__ = cycle_a << (args.env.sub_env << args.env << "cycle_a") << args.n
 ```
 
-## `keys_top.viba`
+## `stable_top.viba`
 
-正例：一个不带 tag 的关键参数 `<= int`，一个带 tag 的 `<= $b`。
+正例：一个不带 tag 的稳定参数 `<= int`，一个带 tag 的 `<= $b`。
 
 ```viba
 __decl__ =
@@ -684,7 +684,7 @@ __impl__ = add_both << args.env << args.b << args.b
 
 ## `env_only.viba`
 
-正例：只读 `$env`，关键参数一个都不读。
+正例：只读 `$env`，稳定参数一个都不读。
 
 ```viba
 __decl__ =
@@ -707,7 +707,7 @@ Point = Object * $x int * $y int
 
 ## `env_key.viba`
 
-反例五：`$env` 写成了关键参数。环境是跑这次调用的东西，不是结果可以依赖的值。
+反例五：`$env` 写成了稳定参数。环境是跑这次调用的东西，不是结果可以依赖的值。
 
 ```viba
 __decl__ =
@@ -721,7 +721,7 @@ __impl__ = args.env
 
 ## `env_key_local.viba`
 
-反例六：本地的 `f` 把 `$env` 写成关键参数，模块自己的 `__decl__` 倒是正常的。
+反例六：本地的 `f` 把 `$env` 写成稳定参数，模块自己的 `__decl__` 倒是正常的。
 
 ```viba
 __decl__ =

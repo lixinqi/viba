@@ -1,0 +1,11 @@
+__decl__ =
+     int
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import escape
+
+answer = escape << (args.env.sub_env << args.env << "escape") << $x 7
+
+__impl__ = answer.value.age.value

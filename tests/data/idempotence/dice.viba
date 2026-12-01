@@ -8,5 +8,5 @@ roll =
 	int
 	<- $env Env
 	<- $n int
-	<- { roll a die: not pure }
+	<- { roll a die: not stable }
 __impl__ = roll << $env args.env << $n 1

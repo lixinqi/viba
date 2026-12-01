@@ -10,7 +10,7 @@
 记录是宿主做的：`echo` 收到什么就 `put_snapshot` 什么，再原样交回。声明也是这么写的：
 `serialize` 把类型写成一条**类型**定义，链拼成一条链、一行
 （`value = int <- $env Env <= $x int <= $y int`），所以离线读的人看得到 `<=` 哪些参数是
-关键参数。
+稳定参数。
 
 用例在 `tests/data/with_in_out_dumped/`。
 

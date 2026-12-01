@@ -227,9 +227,9 @@ __impl__ = g                         # 一次运行可以给出一个闭包：�
 ## 模块的参数：`__decl__`
 
 一个模块要收参数，就把它们放进 `__decl__`——模块当函数判时的整条链：结果在前，参数在后。
-`<=` 标的是关键参数：`int <- $env Env <= $a int` 的结果只依赖 `$a`。调用时它和 `<-` 的实参没有
-分别——一样按位置或 `$tag` 给，模块体一样用 `args.<tag>` 取；纯不纯是源码上的事，由
-[`static_check_pure_funcs`](../core/viba-static-check-pure-funcs.md) 静态查，运行时不做检查。
+`<=` 标的是稳定参数：`int <- $env Env <= $a int` 的结果只依赖 `$a`。调用时它和 `<-` 的实参没有
+分别——一样按位置或 `$tag` 给，模块体一样用 `args.<tag>` 取；稳定不稳定是源码上的事，由
+[`static_check_stable_funcs`](../core/viba-static-check-stable-funcs.md) 静态查，运行时不做检查。
 `$env Env` 至多一个。用不用它，调用时给环境的方式一样：一个 `<<` 给一个环境值；用了，环境就给这个
 参数，模块体用 `args.env` 取；没用，环境不进门，模块体取不到它，它只用来跑这次调用，再缀在这次调用
 返回的那次调用末尾：
@@ -337,7 +337,7 @@ __impl__ = demo.print << args.env << ret
 - `demo.print` 是这个模块里的函数。
 - 模块当值传下去之后，它的成员同样取得出来：`args.f.__decl__` 先取 `args` 的 `$f` 成员（那个
   模块当值时的名字），再从它身上取 `__decl__`；取到的是这个模块的**声明链**（一条类型，
-  `<=` 哪些参数是关键参数就在里面），不是一个还要给参数的调用。`$get_attr << args.f << $env nil
+  `<=` 哪些参数是稳定参数就在里面），不是一个还要给参数的调用。`$get_attr << args.f << $env nil
   << "__decl__"` 是同一件事。`args.f` 不是模块（是个别的值）时，按它自己的成员取。
 - `args.env.sub_env << args.env << "add_demo"` 拿一个子环境：**它带着父级的 compute**，数据路径是
   `父路径/add_demo`（见「幂等与快照：结果要能回放」）。同一个调用还可以用
@@ -479,9 +479,9 @@ add_demo << (args.env.tmp_env << args.env)
 天然各占一条路径。`viba/builtin.viba` 里 `Environment` 的成员因此是
 `$tmp_env (Env <- $env Env)`：它只收那个环境，名字不用给。
 
-路径每次都不同，这是 `tmp_env` 的语义：它给**纯函数调用**、或者**结果不留的调用**用。一个
+路径每次都不同，这是 `tmp_env` 的语义：它给**稳定函数调用**、或者**结果不留的调用**用。一个
 需要快照、要靠回放才幂等的函数如果挂在它底下，回放自然命中不了——每次的路径都是新的，快照会
-一次次落进不同的 `tmp_` 目录（`store_root/root/tmp_xxxx/…viba`），那条不纯的路于是每次都重走，
+一次次落进不同的 `tmp_` 目录（`store_root/root/tmp_xxxx/…viba`），那条不稳定的路于是每次都重走，
 **幂等检查会失败**。这不是缺陷，而是它给出的信号：这个函数需要显名保存，应该换到
 `args.env.sub_env << args.env << "一个稳定的名字"` 上去。`tests/test_interpreter_idempotence.py` 里两半都有用例：
 显名路径第二次跑就回放，临时路径两次都重算、并且留下两份快照。
@@ -583,7 +583,7 @@ viba 函数不是宿主侧的 Python 可调用对象，执行它们只有一条�
 ## 幂等与快照：结果要能回放
 
 一个 viba 程序的结果要可回放：同一份输入、同一批路径，跑多少次都该是同一个结果。可执行函数
-里唯一不保证这一点的东西是**宿主函数**——它可能看时钟、掷骰子、调外部系统。所以不纯的那些由它
+里唯一不保证这一点的东西是**宿主函数**——它可能看时钟、掷骰子、调外部系统。所以不稳定的那些由它
 自己负责：**把结果快照到 `EnvironmentStorage` 里，下一次跑同一次调用就直接回放**。
 
 **模块调用按同一条规矩办**：一条数据路径上只该有一次调用，所以那条路径处理过之后，同一个
@@ -595,7 +595,7 @@ from viba.interpret import get_snapshot, put_snapshot, replayed
 
 def roll(env, n):
     def compute():
-        return random.randint(1, 10 ** 6)       # 不纯的那一步
+        return random.randint(1, 10 ** 6)       # 不稳定的那一步
     return replayed(env, compute, f"roll-{n.value}")
 ```
 
@@ -629,14 +629,14 @@ roll =
 	int
 	<- $env Env
 	<- $n int
-	<- { roll a die: not a pure function, so its answer is snapshotted }
+	<- { roll a die: not a stable function, so its answer is snapshotted }
 
 __impl__ = roll << $env args.env << $n 1
 ```
 
-第一次跑算出 731204 并存进 `store_root/root/roll-1.viba`；第二次跑取到它，那条不纯的路一次
+第一次跑算出 731204 并存进 `store_root/root/roll-1.viba`；第二次跑取到它，那条不稳定的路一次
 都不走，结果还是 731204。`tests/test_interpreter_idempotence.py` 里就是这么验的：同一个 store 跑两遍值
-相同、不纯函数只被调用一次；换一个 store 才会重新算。
+相同、不稳定函数只被调用一次；换一个 store 才会重新算。
 
 ## 分支：用积选择，用和汇合
 

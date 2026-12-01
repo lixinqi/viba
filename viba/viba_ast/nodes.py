@@ -81,7 +81,7 @@ class PureExponent(Exponent):
 
     The same shape as Exponent, and read as one everywhere; what the class adds
     is the mark that the result depends only on this argument
-    (`A <- B <= C` is a pure function of C).
+    (`A <- B <= C` is a stable function of C).
     """
 
 

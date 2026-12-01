@@ -57,7 +57,7 @@ the source has them: a piece of viba data arrives as a `viba.reflect.VObject`,
 anything else as itself (the environment among them). It answers with a
 `VObject`, or with a plain Python value, which lands as a leaf.
 
-A result has to be replayable, and a host function that is not pure — it
+A result has to be replayable, and a host function that is not stable — it
 takes its answer from a clock, a random number, a service — is where that is
 decided: it takes the snapshot of its answer (`put_snapshot`, or `replayed`
 which does both sides), and the next run of the same call finds it and plays
@@ -874,7 +874,7 @@ def put_snapshot(environ: Environment, value, name: str = SNAPSHOT_NAME) -> None
 def replayed(environ: Environment, compute, name: str = SNAPSHOT_NAME):
     """The snapshot of this call, or `compute()` — and then the snapshot.
 
-    A host function that is not pure answers through this, so running the same
+    A host function that is not stable answers through this, so running the same
     call again answers the value of the first run: the call is idempotent.
     """
     stored = get_snapshot(environ, name)
