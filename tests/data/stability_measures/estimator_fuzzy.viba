@@ -1,0 +1,13 @@
+__decl__ =
+     str
+  <- $env Env
+  <= $key int
+
+word =
+     str
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+__impl__ = word << $env args.env << $key args.key

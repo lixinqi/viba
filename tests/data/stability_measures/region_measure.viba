@@ -1,0 +1,25 @@
+import stable_val.types as types
+import estimator_low
+import estimator_high
+
+__decl__ =
+     types.Region1D
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+x0 =
+    estimator_low
+  << (args.env.sub_env << args.env << "low")
+  << $key args.key
+
+x1 =
+    estimator_high
+  << (args.env.sub_env << args.env << "high")
+  << $key args.key
+
+__impl__ =
+    Object
+  * $x0 x0
+  * $x1 x1

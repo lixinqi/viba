@@ -1,0 +1,12 @@
+import stable_val.types as types
+import estimator_fuzzy
+
+__decl__ =
+     types.FuzzyString
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+__impl__ =
+    $fuzzy (estimator_fuzzy << (args.env.sub_env << args.env << "estimator") << $key args.key)

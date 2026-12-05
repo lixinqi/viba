@@ -1,0 +1,51 @@
+__decl__ =
+     Any
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import float_measure
+import fuzzy_measure
+import region_measure
+import absolute_measure
+
+float1 = with_in_out_dumped << (args.env.sub_env << args.env << "float1") << float_measure << $key 1
+float2 = with_in_out_dumped << (args.env.sub_env << args.env << "float2") << float_measure << $key 2
+float3 = with_in_out_dumped << (args.env.sub_env << args.env << "float3") << float_measure << $key 3
+float4 = with_in_out_dumped << (args.env.sub_env << args.env << "float4") << float_measure << $key 4
+float5 = with_in_out_dumped << (args.env.sub_env << args.env << "float5") << float_measure << $key 5
+fuzzy1 = with_in_out_dumped << (args.env.sub_env << args.env << "fuzzy1") << fuzzy_measure << $key 1
+fuzzy2 = with_in_out_dumped << (args.env.sub_env << args.env << "fuzzy2") << fuzzy_measure << $key 2
+fuzzy3 = with_in_out_dumped << (args.env.sub_env << args.env << "fuzzy3") << fuzzy_measure << $key 3
+range1 = with_in_out_dumped << (args.env.sub_env << args.env << "range1") << region_measure << $key 1
+range2 = with_in_out_dumped << (args.env.sub_env << args.env << "range2") << region_measure << $key 2
+range3 = with_in_out_dumped << (args.env.sub_env << args.env << "range3") << region_measure << $key 3
+range4 = with_in_out_dumped << (args.env.sub_env << args.env << "range4") << region_measure << $key 4
+range5 = with_in_out_dumped << (args.env.sub_env << args.env << "range5") << region_measure << $key 5
+
+absolute1 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute1") << absolute_measure << $key 1
+absolute2 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute2") << absolute_measure << $key 2
+absolute3 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute3") << absolute_measure << $key 3
+absolute4 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute4") << absolute_measure << $key 4
+absolute5 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute5") << absolute_measure << $key 5
+
+__impl__ =
+    Object
+  * $float1 float1
+  * $float2 float2
+  * $float3 float3
+  * $float4 float4
+  * $float5 float5
+  * $fuzzy1 fuzzy1
+  * $fuzzy2 fuzzy2
+  * $fuzzy3 fuzzy3
+  * $range1 range1
+  * $range2 range2
+  * $range3 range3
+  * $range4 range4
+  * $range5 range5
+  * $absolute1 absolute1
+  * $absolute2 absolute2
+  * $absolute3 absolute3
+  * $absolute4 absolute4
+  * $absolute5 absolute5

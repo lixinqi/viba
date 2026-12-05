@@ -1,0 +1,25 @@
+import stable_val.types as types
+import estimator_begin
+import estimator_end
+
+__decl__ =
+     types.AbsoluteRange
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+lower =
+    estimator_begin
+  << (args.env.sub_env << args.env << "begin")
+  << $key args.key
+
+upper =
+    estimator_end
+  << (args.env.sub_env << args.env << "end")
+  << $key args.key
+
+__impl__ =
+    Object
+  * $begin lower
+  * $end upper

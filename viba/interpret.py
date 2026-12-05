@@ -3017,6 +3017,16 @@ class _Activation:
         if isinstance(node, (viba_ast.Constant, viba_ast.Nil, viba_ast.Never,
                              viba_ast.Any, viba_ast.Tuple, viba_ast.Tagged)):
             node = _substituted(node, scope)
+            if (isinstance(node, viba_ast.Tagged)
+                    and not self._is_type_expression(node.type)):
+                # A tag over a value: the value is what it holds, so the piece
+                # carries the computed value (`$val0to1 (ratio << …)` holds 0.2),
+                # not the call that computed it.
+                inner = self.evaluate(node.type, scope)
+                if _stopped(inner):
+                    return inner
+                return Ok(_VibaData(_tagged_viba_data(node.tag, inner.ok_value.node),
+                                    source_module=self.module))
             return Ok(_VibaData(VObject(reflect_access, self._descriptor(node), node)))
         if isinstance(node, (viba_ast.Product, viba_ast.ProductChain)):
             return self._product(node, scope)
