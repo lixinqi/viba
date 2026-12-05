@@ -267,11 +267,104 @@ Good =
   <- $k unstable[int]
 ```
 
+### 2.9 稳定值来自 `StableValue`
+
+稳定函数的返回值、以及每个 `stable[T]` 的 `T`，底下的**叶子类型**必须是稳定值：`nil`、`bool`、
+`str`、`FuzzyString`、`int`、`float0to1`、`Range1D` 到 `Range4D`（`viba/builtin/stable_val.viba.md`
+里 `StableValue` 的那几支）。在它们上面搭复合类型是允许的——积、列表、元组都行；每个叶子必须
+落在这些稳定值里。`unstable[...]` 里面不看：那一段自己声明了不稳定。
+
+```viba
+# 对：答案是 int，一个稳定值。
+Pick =
+     int
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 对：答案是三个稳定值组成的积，每个叶子都是稳定值。
+Box =
+     ($a int * $b str * $c nil)
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 错：float 不是稳定值（稳定的是 float0to1），叶子上过不了。
+Half =
+     float
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 错：列表本身没问题，叶子 float 不是稳定值。
+Halves =
+     list[float]
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 错：函数类型里带着 Env，它不是稳定值；写成 unstable[...] 才是那条出路。
+Callback =
+     ($cb (int <- $env Env))
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 对：`stable[...]` 标的是稳定部分，叶子 int 是稳定值。
+Escape =
+     unstable[$name str * $age stable[int]]
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 错：`stable[...]` 里标了 float，叶子上过不了；稳定的是 float0to1，这里要写
+# `stable[types.float0to1]`，或者标 `stable[types.StableValue]` 表示任何一种稳定值。
+BadEscape =
+     unstable[$name str * $age stable[float]]
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 对：0–1 的 float 才是稳定值，标的就是它。
+import stable_val.types as types
+
+RangedEscape =
+     unstable[$name str * $age stable[types.float0to1]]
+  <- $env Env
+  <= $k int
+```
+
+```viba
+# 对：一个稳定部分可以是任何一种稳定值，`StableValue` 本身也是。
+import stable_val.types as types
+
+AnyEscape =
+     unstable[$name str * $age stable[types.StableValue]]
+  <- $env Env
+  <= $k int
+```
+
 ## 3. 错误
 
 `$err` 说的是第一条不满足：哪个定义没有稳定参数、哪个定义把 `$env` 标成了稳定参数、哪个定义
 把 `unstable[T]` 标成了稳定参数、模块函数体读了哪个非稳定参数、模块函数体把 `args.env.<成员>` 当数据读了、
-哪个调用的实参不是来自稳定处、哪个调用接到不稳定的函数、哪个模块读不出来。
+哪个调用的实参不是来自稳定处、哪个调用接到不稳定的函数、哪个稳定函数的返回值或 `stable[T]` 的叶子
+不是稳定值、哪个模块读不出来。
+
+第 2.9 节的报错把稳定值全列出来，再点名那个叶子和它所在的类型：
+
+```text
+Half answers float, which is no stable value: a stable function answers the stable values —
+nil, bool, str, FuzzyString, int, float0to1, Range1D, Range2D, Range3D, Range4D — or a
+composite of them; answer a value that is not stable with `unstable[...]` (the escape)
+```
 
 报错以 `文件:行:` 开头，指的是出错的那一处：链上的 `<= $env Env` 指那一行 `<=`，读 `args.other`
 指那次读，调用接到不稳定的函数指被调函数的定义。模块来自 `.viba.md` 时，行号是文档自己的行号——
@@ -284,3 +377,10 @@ Good =
 一条四层的正例，四条反例，最长的错报本来就是一条调用链（`hierarchy.bad_top: hierarchy.bad_middle:
 hierarchy.bad_inner: …`）。第 2 节那两条规则（稳定形参不是 `unstable[T]`、实参来自稳定处）的用例
 `unstable_parameter`、`calls_escape_answer`、`calls_escape_value` 也在同一个文件里。
+
+第 2.9 节的用例在同一个测试文件的 `answer_*` 和 `marker*` 两组里：正例是 `answer_int`、
+`answer_str`、`answer_bool`、`answer_nil`、`answer_range`、`answer_fuzzy`、`answer_unit_float`、
+`answer_product`、`answer_list_ok`、`answer_range_list`、`answer_marker`、`marker_range`；反例是
+`answer_float`、`answer_list_float`、`answer_times`、`answer_tuple_float`、`answer_function`、
+`answer_any`、`answer_marker_product_float`、`marker_float`、`marker_parameter`，报错里点名的叶子
+就是那个不是稳定值的类型。

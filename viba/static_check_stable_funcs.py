@@ -38,6 +38,11 @@ The check reads the design, it does not run it:
 - A stable function may answer `unstable[T]` (the escape hatch), and the answer
   may be nested: an outer product can stay stable with an `unstable[...]` member
   inside it, and an `unstable[...]` can carry `stable[A]` parts.
+- A stable value is a `StableValue` kind: the leaves of the answer — and the `T`
+  of every `stable[T]`, however deep — are one of `nil`, `bool`, `str`,
+  `FuzzyString`, `int`, `float0to1` and `Range1D` to `Range4D`
+  (`viba/builtin/stable_val.viba.md`), or a composite of them. Every leaf under
+  an `unstable[...]` is left alone: that part says it is not stable.
 
 An error is `file:line: message`, so it is read where the mistake is. A module
 taken from a `.viba.md` document reports the document's own line: the section's
@@ -54,6 +59,7 @@ from typing import Optional
 
 from viba import viba_ast
 from viba.interpret import _Runner, builtin_directory_name
+from viba.is_sub_type import is_sub_type
 from viba.type import (
     AstNodeType,
     BUILTIN_MODULE,
@@ -133,6 +139,8 @@ class _Checker:
         self.visited = set()            # module file paths already checked
         self._env_call_heads = set()    # `args.env.member` nodes that are called
         self._documents = {}            # document path -> {section: [(text, line)]}
+        self._stable_value = None       # (the `StableValue` body, its module)
+        self._stable_value_loaded = False
 
     def check_module(self, name: str, near=None) -> None:
         self._module(self._load(name, near))
@@ -206,6 +214,11 @@ class _Checker:
                 imports[local_name] = node.module
         for definition in definitions:
             self._function(definition, module)
+        for definition in definitions:
+            self._markers(definition.body, module, definition.name)
+        declaration = local.get("__decl__")
+        if declaration is not None:
+            self._markers(declaration.body, module, "__decl__")
         body_stable_tags = _stable_tags(local.get("__decl__")) | {"env"}
         for definition in definitions:
             self._reads(definition.body, body_stable_tags, definition.name, module,
@@ -222,6 +235,89 @@ class _Checker:
             raise StableCheckErr(f"{definition.name} {problem}",
                                *self._position(module, node,
                                                fallback=definition.lineno))
+        self._answer(definition, module)
+
+    def _answer(self, definition, module) -> None:
+        """A stable function answers a stable value, or the `unstable[...]` escape.
+
+        The stable values are the `StableValue` kinds; an answer that is not one
+        of them says nothing a later run can compare, so it is no stable answer.
+        An answer holding an `unstable[...]` is the escape the design gives: the
+        value says itself that it is not stable.
+        """
+        answer = _elements(definition.body)[0]
+        for leaf in _leaf_types(answer):
+            if self._judge(leaf, module) is not False:
+                continue
+            what = (f"answers {viba_ast.unparse_type(answer)}, which is no stable value"
+                    if leaf is answer else
+                    f"answers {viba_ast.unparse_type(answer)}, and its leaf "
+                    f"{viba_ast.unparse_type(leaf)} is no stable value")
+            raise StableCheckErr(
+                f"{definition.name} {what}: a stable function answers the stable "
+                f"values — {self._stable_value_names()} — or a composite of them; "
+                f"answer a value that is not stable with `unstable[...]` (the escape)",
+                *self._position(module, leaf, fallback=definition.lineno))
+
+    def _markers(self, node, module, where: str) -> None:
+        """Every `stable[T]` marks a stable value: a `T` of the `StableValue` kinds."""
+        if _is_stable_type(node) and len(node.args) == 1:
+            argument = node.args[0]
+            for leaf in _leaf_types(argument):
+                if self._judge(leaf, module) is not False:
+                    continue
+                what = (f"marks {viba_ast.unparse_type(argument)}, which is no stable value"
+                        if leaf is argument else
+                        f"marks {viba_ast.unparse_type(argument)}, and its leaf "
+                        f"{viba_ast.unparse_type(leaf)} is no stable value")
+                raise StableCheckErr(
+                    f"the `stable[...]` in {where} {what}: a marked part is the "
+                    f"stable values — {self._stable_value_names()} — or a composite "
+                    f"of them",
+                    *self._position(module, leaf))
+        for child in viba_ast.iter_child_nodes(node):
+            self._markers(child, module, where)
+
+    # ---- the stable values ----
+
+    def _stable_value_type(self):
+        """(the `StableValue` body, its module), or None when it cannot be read."""
+        if self._stable_value_loaded:
+            return self._stable_value
+        self._stable_value_loaded = True
+        loaded = self.runner.imported("stable_val.types", None)
+        if not isinstance(loaded, Ok) or not isinstance(loaded.ok_value,
+                                                       CustomModuleType):
+            return None
+        module = loaded.ok_value
+        for node in module.module.body:
+            if is_definition(node) and node.name == "StableValue":
+                self._stable_value = (node.body, module)
+                return self._stable_value
+        return None
+
+    def _stable_value_names(self) -> str:
+        """The stable value kinds, as the list a reader compares an answer with."""
+        target = self._stable_value_type()
+        if target is None:
+            return "StableValue"
+        body = target[0]
+        elements = _sum_elements(body) if isinstance(
+            body, (viba_ast.Sum, viba_ast.SumChain)) else [body]
+        names = [viba_ast.unparse_type(element) for element in elements
+                 if not _is_unit_name(element)]
+        return ", ".join(names) if names else "StableValue"
+
+    def _judge(self, node, module) -> Optional[bool]:
+        """`is_sub_type(node, StableValue)`, or None when it cannot be judged."""
+        target = self._stable_value_type()
+        if target is None:
+            return None
+        judged = is_sub_type(AstNodeType(node, module),
+                             AstNodeType(target[0], target[1]))
+        if isinstance(judged, Err):
+            return None
+        return judged.ok_value
 
     def _reads(self, node, stable_tags: set, where: str, module, local, imports) -> None:
         """The module function body may read `$env` and its own stable parameters, and call stable functions."""
@@ -559,6 +655,69 @@ def _unstable_key_problem(node):
         if found is not None:
             return found
     return None
+
+
+def _sum_elements(node):
+    """A sum's branches in source order (a chain, or the binary form)."""
+    if isinstance(node, viba_ast.SumChain):
+        return list(node.elements)
+    if isinstance(node, viba_ast.Sum):
+        return _sum_elements(node.left) + _sum_elements(node.right)
+    return [node]
+
+
+_UNIT_NAMES = ("Object", "Oneof", "never")
+
+# The nodes a type is built out of: a leaf has none of them under it.
+_TYPE_PARTS = (
+    viba_ast.Tagged, viba_ast.Product, viba_ast.ProductChain,
+    viba_ast.Sum, viba_ast.SumChain,
+    viba_ast.Exponent, viba_ast.ExponentChain, viba_ast.Tuple,
+    viba_ast.TypeApp,
+)
+
+
+def _type_parts(node):
+    """The types this node is built out of, in source order."""
+    if isinstance(node, viba_ast.Tagged):
+        return [node.type]
+    if isinstance(node, (viba_ast.Product, viba_ast.Sum)):
+        return [node.left, node.right]
+    if isinstance(node, viba_ast.Exponent):
+        return [node.result, node.argument]
+    if isinstance(node, (viba_ast.ProductChain, viba_ast.SumChain,
+                         viba_ast.ExponentChain, viba_ast.Tuple)):
+        return list(node.elements)
+    if isinstance(node, viba_ast.TypeApp):
+        return list(node.args)
+    return []
+
+
+def _leaf_types(node):
+    """The leaf types of a type: the parts a value's own kind is read off.
+
+    A product, a sum, a chain, a tuple and a container are built on top of the
+    leaves; an `unstable[...]` says its part is not stable, so it has no leaf to
+    check; a unit head carries no value.
+    """
+    if isinstance(node, viba_ast.HintBlock):
+        return []
+    if isinstance(node, viba_ast.TypeApp) and node.constructor == "unstable":
+        return []
+    if isinstance(node, viba_ast.TypeRef) and node.name in _UNIT_NAMES:
+        return []
+    parts = _type_parts(node)
+    if not parts:
+        return [node]
+    leaves = []
+    for part in parts:
+        leaves.extend(_leaf_types(part))
+    return leaves
+
+
+def _is_unit_name(node) -> bool:
+    """Whether this branch is a unit head — it carries no value, so it is no kind."""
+    return isinstance(node, viba_ast.TypeRef) and node.name in _UNIT_NAMES
 
 
 def _first_unstable(node):

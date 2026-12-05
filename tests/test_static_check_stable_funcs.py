@@ -446,10 +446,126 @@ args = __get_args__ << __decl__
 
 __impl__ = 1
 """)
+        # ---- the stable value vocabulary ----
+        def stable_answer(name: str, answer: str, extra: str = "",
+                          parameter: str = "<= $x int") -> None:
+            """A module whose `f` answers `answer` (and a `__decl__` that passes)."""
+            write(name, f"""__decl__ =
+    int
+  <- $env Env
+  <= $k int
+
+{extra}f =
+    {answer}
+  <- $env Env
+  {parameter}
+
+args = __get_args__ << __decl__
+
+__impl__ = args.k
+""")
+
+        stable_answer("answer_int", "int")
+        stable_answer("answer_str", "str")
+        stable_answer("answer_bool", "bool")
+        stable_answer("answer_nil", "nil")
+        stable_answer("answer_range", "types.Range1D",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("answer_range4", "types.Range4D",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("answer_fuzzy", "impl.FuzzyString",
+                      extra="import stable_val.impl as impl\n\n")
+        stable_answer("answer_unit_float", "impl.float0to1",
+                      extra="import stable_val.impl as impl\n\n")
+        stable_answer("answer_escape_list", "unstable[list[int]]")
+        stable_answer("answer_escape_parts",
+                      "unstable[$name str * $age stable[int]]")
+        stable_answer("answer_float", "float")
+        stable_answer("answer_list", "list[int]")
+        stable_answer("answer_function", "$cb (int <- $env Env)")
+        stable_answer("answer_any", "Any")
+        stable_answer("answer_product", "($x int * $y int)")
+        stable_answer("answer_marker", "stable[int]")
+
+        stable_answer("marker_range", "unstable[$a str * $b stable[types.Range2D]]",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("marker_unit_float",
+                      "unstable[$a str * $b stable[impl.float0to1]]",
+                      extra="import stable_val.impl as impl\n\n")
+        stable_answer("marker_float", "unstable[$a str * $b stable[float]]")
+        stable_answer("marker_list", "unstable[$a str * $b stable[list[int]]]")
+        stable_answer("marker_unstable", "unstable[$a str * $b stable[unstable[int]]]")
+        stable_answer("marker_nested", "unstable[$a str * $b stable[stable[int]]]")
+        stable_answer("marker_stable_value",
+                      "unstable[$a str * $b stable[types.StableValue]]",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("marker_parameter", "int", parameter="<= $x stable[float]")
+        stable_answer("marker_parameter_ok", "int", parameter="<= $x stable[int]")
+        stable_answer("answer_product_ok", "($a int * $b str)")
+        stable_answer("answer_list_ok", "list[int]")
+        stable_answer("answer_list_float", "list[float]")
+        stable_answer("answer_times", "(int * float)")
+        stable_answer("answer_tuple_float", "(int, float)")
+        stable_answer("answer_range_list", "list[types.Range1D]",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("answer_literal", "5")
+        stable_answer("answer_marker_product", "stable[$a int * $b str]")
+        stable_answer("answer_marker_product_float", "stable[$a int * $b float]")
+
         def run(name: str):
             return static_check_stable_funcs([str(directory)], name)
 
         passes("a stable module passes", run("stable_module"))
+        # The stable value vocabulary: an answer is one of the `StableValue`
+        # kinds, or an `unstable[...]` (the escape).
+        for name, label in (("answer_int", "int"), ("answer_str", "str"),
+                            ("answer_bool", "bool"), ("answer_nil", "nil"),
+                            ("answer_range", "Range1D"),
+                            ("answer_range4", "Range4D"),
+                            ("answer_fuzzy", "FuzzyString"),
+                            ("answer_unit_float", "float0to1"),
+                            ("answer_escape_list", "unstable[list[int]]"),
+                            ("answer_escape_parts", "a stable part")):
+            passes(f"a stable answer of {label} passes", run(name))
+        fails_at = None
+        fails("a float answer is no stable value", run("answer_float"),
+              "answers float, which is no stable value")
+        fails("a float answer lists the stable values", run("answer_float"),
+              "Range1D")
+        fails("a float answer says how to answer it", run("answer_float"),
+              "`unstable[...]`")
+        passes("a list of stable values passes", run("answer_list_ok"))
+        fails("a list of floats is no stable list", run("answer_list_float"),
+              "its leaf float is no stable value")
+        passes("a product of stable values passes", run("answer_product"))
+        fails("a product with a float is no stable product", run("answer_times"),
+              "its leaf float is no stable value")
+        fails("a tuple with a float is no stable tuple", run("answer_tuple_float"),
+              "its leaf float is no stable value")
+        passes("a list of ranges passes", run("answer_range_list"))
+        fails("a function-typed member is no stable answer",
+              run("answer_function"), "its leaf Env is no stable value")
+        fails("an `Any` answer is no stable value", run("answer_any"),
+              "answers Any, which is no stable value")
+        passes("a literal int answer is an int", run("answer_literal"))
+        passes("a marker as the whole answer passes", run("answer_marker"))
+        passes("a marker over a product of stable values passes",
+               run("answer_marker_product"))
+        fails("a marker over a product with a float fails",
+              run("answer_marker_product_float"), "its leaf float is no stable value")
+        passes("a marker over a range passes", run("marker_range"))
+        passes("a marker over float0to1 passes", run("marker_unit_float"))
+        passes("a marker over StableValue itself passes", run("marker_stable_value"))
+        fails("a marker over float is no stable marker", run("marker_float"),
+              "marks float, which is no stable value")
+        passes("a marker over a list of stable values passes", run("marker_list"))
+        passes("a marker over an unstable has no leaf to judge",
+               run("marker_unstable"))
+        passes("a marker over a marker passes", run("marker_nested"))
+        fails("a marker in a parameter is checked too", run("marker_parameter"),
+              "marks float, which is no stable value")
+        passes("a marker over an int in a parameter passes",
+               run("marker_parameter_ok"))
         passes("a module of types only passes", run("types"))
         passes("a call to a stable module passes", run("calls_stable"))
         passes("a call to a local stable function passes", run("local_stable"))
