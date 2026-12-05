@@ -469,9 +469,11 @@ __impl__ = args.k
         stable_answer("answer_str", "str")
         stable_answer("answer_bool", "bool")
         stable_answer("answer_nil", "nil")
-        stable_answer("answer_range", "types.Range1D",
+        stable_answer("answer_range", "types.Region1D",
                       extra="import stable_val.types as types\n\n")
-        stable_answer("answer_range4", "types.Range4D",
+        stable_answer("answer_absolute", "types.AbsoluteRange",
+                      extra="import stable_val.types as types\n\n")
+        stable_answer("answer_range4", "types.Region4D",
                       extra="import stable_val.types as types\n\n")
         stable_answer("answer_fuzzy", "impl.FuzzyString",
                       extra="import stable_val.impl as impl\n\n")
@@ -487,7 +489,7 @@ __impl__ = args.k
         stable_answer("answer_product", "($x int * $y int)")
         stable_answer("answer_marker", "stable[int]")
 
-        stable_answer("marker_range", "unstable[$a str * $b stable[types.Range2D]]",
+        stable_answer("marker_range", "unstable[$a str * $b stable[types.Region2D]]",
                       extra="import stable_val.types as types\n\n")
         stable_answer("marker_unit_float",
                       "unstable[$a str * $b stable[impl.float0to1]]",
@@ -506,7 +508,7 @@ __impl__ = args.k
         stable_answer("answer_list_float", "list[float]")
         stable_answer("answer_times", "(int * float)")
         stable_answer("answer_tuple_float", "(int, float)")
-        stable_answer("answer_range_list", "list[types.Range1D]",
+        stable_answer("answer_range_list", "list[types.Region1D]",
                       extra="import stable_val.types as types\n\n")
         stable_answer("answer_literal", "5")
         stable_answer("answer_marker_product", "stable[$a int * $b str]")
@@ -520,18 +522,19 @@ __impl__ = args.k
         # kinds, or an `unstable[...]` (the escape).
         for name, label in (("answer_int", "int"), ("answer_str", "str"),
                             ("answer_bool", "bool"), ("answer_nil", "nil"),
-                            ("answer_range", "Range1D"),
-                            ("answer_range4", "Range4D"),
+                            ("answer_range", "Region1D"),
+                            ("answer_range4", "Region4D"),
                             ("answer_fuzzy", "FuzzyString"),
                             ("answer_unit_float", "float0to1"),
                             ("answer_escape_list", "unstable[list[int]]"),
                             ("answer_escape_parts", "a stable part")):
             passes(f"a stable answer of {label} passes", run(name))
         fails_at = None
+        passes("an absolute range is a stable answer", run("answer_absolute"))
         fails("a float answer is no stable value", run("answer_float"),
               "answers float, which is no stable value")
         fails("a float answer lists the stable values", run("answer_float"),
-              "Range1D")
+              "Region1D")
         fails("a float answer says how to answer it", run("answer_float"),
               "`unstable[...]`")
         passes("a list of stable values passes", run("answer_list_ok"))

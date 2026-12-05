@@ -1,29 +1,29 @@
 稳定值是历次执行之间可以被判定"还是同一个"的值。判定只有两种：相等，或者按方法相似。相似度
 全部归一化到 0–1，评估那侧用同一个阈值判每一支；两个值属于不同的特征时直接判 0。
 
-这份文档是一个包：`impl.viba` 放特征的类型，`types.viba` 放范围、比较方法和校验，`GetDistanceMethodImpl/`
+这份文档是一个包：`impl.viba` 放特征的类型，`types.viba` 放区域、比较方法和校验，`GetDistanceMethodImpl/`
 是"特征 → 比较方法"的泛型目录，每一节一份模式文件；`types.viba` 与各模式文件都从 `impl.viba` 取特征
-的类型，模式里写的是具体类型，不是形参，所以范围那几份模式能按成员逐个对上。
+的类型，模式里写的是具体类型，不是形参，所以区域那几份模式能按成员逐个对上。
 
 `types.viba` 里的 `StableValue` 把稳定值的种类列成一支并集，看这一个定义就知道这套词汇表有哪些稳定值。
 
 比较方法一共五个，每个一章。`Exact` 相等给 1、不等给 0，用在 `nil`、`bool`、`str`、`int` 上；
 `EditDistance` 给 `1 - d(a, b) / max(len(a), len(b))`（`d` 是编辑距离），用在 `FuzzyString` 上；
 `FloatDistance` 给 `1 - |a - b|`（两点都在 0–1 里，差也在 0–1 里），用在 `float0to1` 上——浮点数不比
-相等；`RangeIoU` 每根轴一维交并比取平均，1 当且仅当每个端点都相等、0 当且仅当每根轴都不相交，范围在
-构造时拒绝坍缩（每根轴 `x0 < x1`）所以并集每轴都为正、`0/0` 不会出现，1D 的点不用范围表示、用
-`float0to1`；`UndefinedDistanceMethod` 不是稳定特征的类型才拿到，表示没有方法可比——`is_stable_type`
+相等；`RegionIoU` 每根轴一维交并比取平均，1 当且仅当每个端点都相等、0 当且仅当每根轴都不相交；坍缩
+成点的区域允许存在，它跟任何区域的相似度都算 0；`RangeIoU` 给绝对区间：两个区间的四个端点取
+min 和 max 作界，交集除以这个界；`UndefinedDistanceMethod` 不是稳定特征的类型才拿到，表示没有方法可比——`is_stable_type`
 就是"取到的方法不是它"。
 
-类型给形状，构造函数给约束：`float0to1` 的 `$val0to1` 必须在 0–1 里，范围的每根轴端点都在 0–1 里且
-`x0 < x1`。`check_stable_value_valid` 是这条约束的宿主入口，越界的值在这里被拦。
+类型给形状，构造函数给约束：`float0to1` 的 `$val0to1` 必须在 0–1 里，区域的每根轴端点都在 0–1 里；
+坍缩成点不拦，它的相似度算 0。`check_stable_value_valid` 是这条约束的宿主入口，越界的值在这里被拦。
 
 模式文件的决断顺序写在文件名里（`100` 到 `1100`）；名字前面带数字时，那个数字是这一行的 pattern 取
 几份。这里每一行的 pattern 都写具体类型、不取形参，所以文件名是纯序号。
 
 ## `impl.viba`
 
-0 到 1 之间的 float；范围坐标用它。这个类型是 `$val0to1 float`，值就是 `$val0to1 0.5`。
+0 到 1 之间的 float；区域的坐标用它。这个类型是 `$val0to1 float`，值就是 `$val0to1 0.5`。
 
 ```viba
 float0to1 =
@@ -35,6 +35,16 @@ float0to1 =
 ```viba
 FuzzyString =
     $fuzzy str
+```
+
+绝对区间：两个端点，各是 int 或 float。它没有 0–1 的取值范围，比较时用两个区间的四个端点合成
+一个范围再归一化。
+
+```viba
+AbsoluteRange =
+    tagged[__type__, Object]
+  * $begin (int | float)
+  * $end (int | float)
 ```
 
 ## `types.viba`
@@ -60,7 +70,14 @@ FuzzyString =
     sv.FuzzyString
 ```
 
-稳定值的种类：基本值、模糊字符串、范围。`StableValue` 把每一支列出来，看这一个定义就知道这套词汇表有哪些稳定值；并集本身不参与判定，判定按 `GetDistanceMethod` 走。
+`impl.viba` 的 `AbsoluteRange`。
+
+```viba
+AbsoluteRange =
+    sv.AbsoluteRange
+```
+
+稳定值的种类：基本值、模糊字符串、区域、绝对区间。`StableValue` 把每一支列出来，看这一个定义就知道这套词汇表有哪些稳定值；并集本身不参与判定，判定按 `GetDistanceMethod` 走。
 
 ```viba
 StableValue =
@@ -71,37 +88,38 @@ StableValue =
   | FuzzyString
   | int
   | float0to1
-  | Range1D
-  | Range2D
-  | Range3D
-  | Range4D
+  | Region1D
+  | Region2D
+  | Region3D
+  | Region4D
+  | AbsoluteRange
 ```
 
-一维范围：一根轴的两个端点，`$x0` 和 `$x1`。
+一维区域：单位区间里的一块。全集就是坐标的取值范围（0–1），所以只写两个端点。
 
 ```viba
-Range1D =
-    Object
+Region1D =
+    tagged[__type__, Object]
   * $x0 float0to1
   * $x1 float0to1
 ```
 
-二维范围：x 轴和 y 轴各两个端点。
+二维区域：单位方形里的一块，x 轴和 y 轴各两个端点。
 
 ```viba
-Range2D =
-    Object
+Region2D =
+    tagged[__type__, Object]
   * $x0 float0to1
   * $x1 float0to1
   * $y0 float0to1
   * $y1 float0to1
 ```
 
-三维范围：x、y、z 三根轴。
+三维区域：单位立方体里的一块。
 
 ```viba
-Range3D =
-    Object
+Region3D =
+    tagged[__type__, Object]
   * $x0 float0to1
   * $x1 float0to1
   * $y0 float0to1
@@ -110,11 +128,11 @@ Range3D =
   * $z1 float0to1
 ```
 
-四维范围：x、y、z、w 四根轴。
+四维区域：单位超立方体里的一块。
 
 ```viba
-Range4D =
-    Object
+Region4D =
+    tagged[__type__, Object]
   * $x0 float0to1
   * $x1 float0to1
   * $y0 float0to1
@@ -146,7 +164,14 @@ FloatDistance =
     $float_distance nil
 ```
 
-每轴交并比的平均值：四个范围用这个。
+每轴交并比的平均值：四个区域用这个。
+
+```viba
+RegionIoU =
+    $region_iou nil
+```
+
+绝对区间的交并比：两个区间的四个端点取 min 和 max 作界，交集除以这个界，落在 0–1。
 
 ```viba
 RangeIoU =
@@ -167,14 +192,14 @@ GetDistanceMethod[T] =
     GetDistanceMethodImpl[T].value
 ```
 
-值是不是一个合法的稳定特征：越界的 `$val0to1`、坍缩或越界的范围都在这里拦住。实现留给宿主。
+值是不是一个合法的稳定特征：越界的 `$val0to1`、越界的区域端点都在这里拦住。实现留给宿主。
 
 ```viba
 check_stable_value_valid =
      bool
   <- $env Env
   <- $value Any
-  <- { true when the value is a valid feature: $val0to1 in 0..1; every range axis in 0..1 with x0 < x1 }
+  <- { true when the value is a valid feature: $val0to1 in 0..1; every region axis in 0..1 }
 ```
 
 ## `GetDistanceMethodImpl/__generic__.viba`
@@ -245,48 +270,58 @@ value = $float_distance nil
 
 ## `GetDistanceMethodImpl/700.viba`
 
-一维范围：每轴交并比。
+一维区域：每轴交并比。
 
 ```viba
 import stable_val.impl as sv
 
 pattern Object * $x0 sv.float0to1 * $x1 sv.float0to1
 
-value = $range_iou nil
+value = $region_iou nil
 ```
 
 ## `GetDistanceMethodImpl/800.viba`
 
-二维范围：每轴交并比。
+二维区域：每轴交并比。
 
 ```viba
 import stable_val.impl as sv
 
 pattern Object * $x0 sv.float0to1 * $x1 sv.float0to1 * $y0 sv.float0to1 * $y1 sv.float0to1
 
-value = $range_iou nil
+value = $region_iou nil
 ```
 
 ## `GetDistanceMethodImpl/900.viba`
 
-三维范围：每轴交并比。
+三维区域：每轴交并比。
 
 ```viba
 import stable_val.impl as sv
 
 pattern Object * $x0 sv.float0to1 * $x1 sv.float0to1 * $y0 sv.float0to1 * $y1 sv.float0to1 * $z0 sv.float0to1 * $z1 sv.float0to1
 
-value = $range_iou nil
+value = $region_iou nil
 ```
 
 ## `GetDistanceMethodImpl/1000.viba`
 
-四维范围：每轴交并比。
+四维区域：每轴交并比。
 
 ```viba
 import stable_val.impl as sv
 
 pattern Object * $x0 sv.float0to1 * $x1 sv.float0to1 * $y0 sv.float0to1 * $y1 sv.float0to1 * $z0 sv.float0to1 * $z1 sv.float0to1 * $w0 sv.float0to1 * $w1 sv.float0to1
+
+value = $region_iou nil
+```
+
+## `GetDistanceMethodImpl/1050.viba`
+
+绝对区间：两个区间的四个端点取 min 和 max 作界，交集除以它。
+
+```viba
+pattern $begin (int | float) * $end (int | float)
 
 value = $range_iou nil
 ```

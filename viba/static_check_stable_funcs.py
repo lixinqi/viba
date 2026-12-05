@@ -40,7 +40,7 @@ The check reads the design, it does not run it:
   inside it, and an `unstable[...]` can carry `stable[A]` parts.
 - A stable value is a `StableValue` kind: the leaves of the answer — and the `T`
   of every `stable[T]`, however deep — are one of `nil`, `bool`, `str`,
-  `FuzzyString`, `int`, `float0to1` and `Range1D` to `Range4D`
+  `FuzzyString`, `int`, `float0to1` and `Region1D` to `Region4D`
   (`viba/builtin/stable_val.viba.md`), or a composite of them. Every leaf under
   an `unstable[...]` is left alone: that part says it is not stable.
 
