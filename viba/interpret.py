@@ -2437,20 +2437,29 @@ class _Runner:
                 return None
             return self._module_of_section(base, section, sections[section],
                                            name, base)
-        rel = base.joinpath(*parts)
-        section = f"{parts[-1]}.viba"
-        # The directory holding the module, when it is a document: the module
-        # is one of its sections.
-        parent = rel.parent
-        parent_doc = Path(f"{parent}.viba.md")
-        sections, problem = self._sections(parent_doc)
-        if problem is not None:
-            return VibaProgramErr(problem)
-        if sections is not None:
+        # The nearest directory whose document holds the name: the document may
+        # write a subdirectory too — its section `b/c.viba` is the module
+        # `a.b.c` — and a subdirectory of sections carrying `__generic__.viba`
+        # is a generic. The document replaces the directory it stands for, so
+        # the first one found decides: when it does not hold the name, the name
+        # is not there, and the farther documents are not asked.
+        for count in range(len(parts) - 1, -1, -1):
+            directory = base.joinpath(*parts[:count])
+            document = Path(f"{directory}.viba.md")
+            sections, problem = self._sections(document)
+            if problem is not None:
+                return VibaProgramErr(problem)
+            if sections is None:
+                continue
+            rest = "/".join(parts[count:])
+            if f"{rest}/{GENERIC_FILE}" in sections:
+                return self._generic_in_document(document, rest, name, sections)
+            section = f"{rest}.viba"
             if section not in sections:
                 return None             # the document is the directory: not here
-            return self._module_of_section(parent_doc, section, sections[section],
+            return self._module_of_section(document, section, sections[section],
                                            name, base)
+        rel = base.joinpath(*parts)
         # The module file, its own document (a directory's other form), the
         # directory itself, and one file named with the dots.
         places = []
@@ -2497,6 +2506,42 @@ class _Runner:
             return None, f"cannot parse {document}: {exc}"
         self.documents[key] = sections
         return sections, None
+
+    def _generic_in_document(self, document: Path, prefix: str, name: str,
+                             sections):
+        """The generic a document's sections give: the directory `prefix` in it.
+
+        The same generic a directory of those files would give: the section
+        `prefix/__generic__.viba` is the marker, and the sections directly under
+        `prefix/` are its pattern files.
+        """
+        inside = {}
+        for file_name, text in sections.items():
+            if not file_name.startswith(f"{prefix}/"):
+                continue
+            one = file_name[len(prefix) + 1:]
+            if "/" in one:
+                continue                # a directory deeper: not a pattern file
+            inside[one] = text
+        if GENERIC_FILE not in inside:
+            return None
+
+        def source_of(file_path: str):
+            return inside.get(os.path.basename(file_path))
+
+        def listing(_directory: str):
+            return Ok(sorted(inside))
+
+        def module_of(entry_path: str, entry_name: str, text: str):
+            return self._file_of(Path(entry_path), entry_name, text,
+                                 near=str(document), root=str(document.parent))
+
+        virtual = Path(document) / prefix
+        generic = load_generic(str(virtual), name, source_of, listing, module_of)
+        if _stopped(generic):
+            return generic
+        self.by_path[self._key(virtual)] = generic.ok_value
+        return self._bind(generic.ok_value, virtual, name)
 
     def _module_of_section(self, document: Path, section: str, text: str,
                            name: str, base: Path):

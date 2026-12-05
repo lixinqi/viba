@@ -129,7 +129,7 @@ def module_files(module_name: str, source: str):
         if not file_name.endswith(".viba"):
             continue
         out.append((file_name,
-                    f"{module_name}.{file_name[: -len('.viba')]}",
+                    f"{module_name}.{file_name[: -len('.viba')].replace('/', '.')}",
                     text))
     return out
 

@@ -25,12 +25,20 @@ from viba.is_complete import is_complete
 from viba.type import Ok
 
 CASES = Path(__file__).resolve().parent / "data" / "markdown_directory"
+NESTED = Path(__file__).resolve().parent / "data" / "markdown_nested"
 checks = Checks("markdown_directory")
 check = checks.check
 
 
 def _answer(name: str):
     result = interpret(str(CASES / f"{name}.viba"), Host().environ(viba_path=str(CASES)))
+    if not is_ok(result):
+        return ("stop", message_of(result))
+    return ("value", viba_ast.unparse_type(answer_of(result).data))
+
+
+def _nested_answer(name: str):
+    result = interpret(str(NESTED / f"{name}.viba"), Host().environ(viba_path=str(NESTED)))
     if not is_ok(result):
         return ("stop", message_of(result))
     return ("value", viba_ast.unparse_type(answer_of(result).data))
@@ -45,6 +53,13 @@ def run() -> None:
     check(own[0] == "stop" and "not found" in own[1],
           f"a directory's own name is no module: {own!r}")
 
+    check(_nested_answer("use") == ("value", "$int_method nil"),
+          f"a generic inside a document's sections answers: {_nested_answer('use')!r}")
+    check(_nested_answer("range") == ("value", "$x ($val int)"),
+          f"a module inside a document reaches the one it imports: {_nested_answer('range')!r}")
+    nested_design = "import pkg.lookup as lookup\nX = lookup[int].value\n"
+    check(is_complete(nested_design, viba_paths=[str(NESTED)]),
+          "a design reaches a generic written as sections of a document")
     design = "import report.point as point\nX = point.Point\n"
     check(is_complete(design, viba_paths=[str(CASES)]),
           "a design through a document-written directory is complete")
