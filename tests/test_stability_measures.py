@@ -234,6 +234,38 @@ __impl__ = types.IsDistanceNormalized[{method}]
     return value_of(result) if is_ok(result) else message_of(result)
 
 
+def the_example_runs(store: Path) -> None:
+    """文档里 `examples.viba` 那一章真跑一遍：三次执行，记录各在自己的 sample 孩子里。"""
+    case = store / "example-run"
+    case.mkdir(parents=True, exist_ok=True)
+    (case / "m.viba").write_text('''__decl__ =
+     Any
+  <- $env Env
+
+args = __get_args__ << __decl__
+
+import stable_val.examples as examples
+
+__impl__ = examples << (args.env.sub_env << args.env << "example")
+''')
+    environ = Environment(EnvironmentStorage("root", None, str(store)),
+                          EnvironmentCompute(host_for([])),
+                          viba_path=str(case))
+    result = interpret(str(case / "m.viba"), environ)
+    check(is_ok(result), f"the document's example runs: {message_of(result)}")
+    if not is_ok(result):
+        return
+    samples = [region_of(dump(store, f"example/sample{index}"))
+               for index in range(1, 4)]
+    check([(round(low, 2), round(high, 2)) for low, high in samples]
+          == [(0.42, 0.58), (0.38, 0.62), (0.41, 0.61)],
+          f"the example's three executions: {samples}")
+    check(close(region_distance(samples[0], samples[1]), 1 / 3)
+          and close(region_distance(samples[0], samples[2]), 0.2),
+          f"the example's distances: {region_distance(samples[0], samples[1])}, "
+          f"{region_distance(samples[0], samples[2])}")
+
+
 def run() -> None:
     with tempfile.TemporaryDirectory() as root:
         store = Path(root) / "store"
@@ -301,6 +333,8 @@ def run() -> None:
         check(close(range_differences[0], 1 / 3) and close(range_differences[1], 1 / 6)
               and close(range_differences[2], 0.4) and close(range_differences[3], 0.5),
               f"the consecutive region differences: {range_differences}")
+        the_example_runs(store)
+
         range_sliding = sliding_average(range_differences)
         check(len(range_sliding) == 3 and close(range_sliding[0], 0.25)
               and close(range_sliding[1], 17 / 60) and close(range_sliding[2], 0.45),

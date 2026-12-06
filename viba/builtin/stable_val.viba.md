@@ -511,30 +511,59 @@ pattern A
 value = false
 ```
 
-## `examples.viba`
+## `estimate.viba`
 
-一个稳定函数跑几次，`with_in_out_dumped` 把每次的声明、实参、答案各记一份，再按距离看稳定度。
-
-这个文件要词汇表，也要那个记录调用的模块。
+被测量的稳定函数：答案是一块区域，两个端点由两个宿主函数按这次的样本给出。
 
 ```viba
 import stable_val.types as types
 ```
 
 ```viba
-import with_in_out_dumped
-```
-
-被测量的稳定函数：答案是一块区域，稳定参数是这次执行的样本。
-
-```viba
-Estimate =
+__decl__ =
      types.Region1D
+  <- $env Env
+  <= $sample int
+
+args = __get_args__ << __decl__
+
+low =
+     float
+  <- $env Env
+  <= $sample int
+
+high =
+     float
   <- $env Env
   <= $sample int
 ```
 
-每次执行走一次 `with_in_out_dumped`，各落在以样本号命名的孩子里。
+```viba
+x0 =
+    low
+  << $env args.env
+  << $sample args.sample
+
+x1 =
+    high
+  << $env args.env
+  << $sample args.sample
+```
+
+```viba
+__impl__ =
+    Object
+  * $x0 x0
+  * $x1 x1
+```
+
+## `examples.viba`
+
+一个稳定函数跑几次，`with_in_out_dumped` 把每次的声明、实参、答案各记一份，再按距离看稳定度。
+
+```viba
+import stable_val.estimate as estimate
+```
 
 ```viba
 __decl__ =
@@ -542,27 +571,27 @@ __decl__ =
   <- $env Env
 
 args = __get_args__ << __decl__
+```
 
+```viba
 sample1 =
     with_in_out_dumped
   << (args.env.sub_env << args.env << "sample1")
-  << Estimate
+  << estimate
   << $sample 1
 
 sample2 =
     with_in_out_dumped
   << (args.env.sub_env << args.env << "sample2")
-  << Estimate
+  << estimate
   << $sample 2
 
 sample3 =
     with_in_out_dumped
   << (args.env.sub_env << args.env << "sample3")
-  << Estimate
+  << estimate
   << $sample 3
 ```
-
-三次调用都跑起来。
 
 ```viba
 __impl__ =
@@ -572,7 +601,7 @@ __impl__ =
   * $sample3 sample3
 ```
 
-跑完以后，每次执行留下三份记录：`sample1/type/value.viba` 是 `Estimate` 的声明，
+跑完以后，每次执行留下三份记录：`sample1/type/value.viba` 是 `estimate` 的声明，
 `sample1/value/value.viba` 是这次给的实参（`$sample 1`），`sample1/result/value.viba` 是答案——那块
 区域。
 
