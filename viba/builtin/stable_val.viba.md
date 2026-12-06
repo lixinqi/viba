@@ -609,7 +609,8 @@ __impl__ =
 `$region_distance`；再问它归不归一化：`IsDistanceNormalized[$region_distance nil]` 是 true。所以
 距离落在 0–1，答案一样的两次执行距离是 0。三次执行的答案两两算距离，得到相邻两次的差异
 $d_1, d_2$；再看它们的平均 $\frac{d_1 + d_2}{2}$——这就是这段数据上的稳定度。距离小说明历次答案
-一致；距离大说明这个函数在公开数据上还没稳定下来，回第 2 节那几条约束里找问题。
+一致；距离大说明这个函数在公开数据上还没稳定下来，回静态检查那几条约束里找问题
+（[`../core/viba-stable-functions.md`](../core/viba-stable-functions.md)）。
 
 方法不是归一化的那两个（`$range_distance`、`$wasserstein2_distance`）也一样比，只是距离带数值本身
 的单位，阈值要按那个单位来定。

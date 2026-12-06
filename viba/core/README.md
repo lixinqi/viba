@@ -6,6 +6,7 @@ viba 用纯类型描述设计：一份设计是一组类型与定义，类型之
 - **数据**：类型描述的那组值——一个值是什么、类型模型怎么寻址、从实例里取值、写回源码、什么时候一份设计真的在描述数据——[`data/README.md`](data/README.md)。
 - **判定**：两个类型怎么比——[`viba-is-sub-type.md`](viba-is-sub-type.md)。
 - **造源码**：从 Python 表达式拼出 `.viba` 源码——[`viba_builder.md`](viba_builder.md)。
+- **稳定函数**：研究实验写成稳定函数——静态检查和运行后检查各管哪一段——[`viba-stable-functions.md`](viba-stable-functions.md)。
 - **工具**：检查（并改写）类型语句和括号里复合表达式的版式——[`viba-lint.md`](viba-lint.md)。
 
 ## 从哪儿开始
@@ -27,6 +28,7 @@ viba 用纯类型描述设计：一份设计是一组类型与定义，类型之
 | [`viba_builder.md`](viba_builder.md) | 从 Python 表达式造 `.viba` 源码 |
 | [`viba-is-sub-type.md`](viba-is-sub-type.md) | 子类型判定：按结构、共归纳、没有名义类型 |
 | [`viba-lint.md`](viba-lint.md) | `viba_lint`：类型语句和括号里复合表达式的版式检查与 `--fix`，以及 `.viba.md` 的结构检查 |
+| [`viba-stable-functions.md`](viba-stable-functions.md) | 综述：稳定函数的研究流程、静态检查与运行后检查各管哪一段 |
 | [`viba-static-check-stable-funcs.md`](viba-static-check-stable-funcs.md) | `static_check_stable_funcs`：一份模块里的函数是不是都带稳定参数 |
 
 ## 例：取一个类型的语法树
