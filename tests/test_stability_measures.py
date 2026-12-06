@@ -244,7 +244,7 @@ def the_example_runs(store: Path) -> None:
 
 args = __get_args__ << __decl__
 
-import stable_val.examples as examples
+import stable_val.demo.examples as examples
 
 __impl__ = examples << (args.env.sub_env << args.env << "example")
 ''')

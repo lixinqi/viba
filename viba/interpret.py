@@ -2405,7 +2405,17 @@ class _Runner:
         """
         bases = []
         if near:
-            bases.append(Path(near).parent)
+            parent = Path(near).parent
+            # A section of a document is a virtual path under the document file:
+            # its imports look in the document, not in the directory the section
+            # names inside it — `demo/estimate.viba` is no `demo/` beside the
+            # document, and a sibling section is a section of the same document.
+            parts = parent.parts
+            for index in range(len(parts) - 1, -1, -1):
+                if parts[index].endswith(".viba.md"):
+                    parent = Path(*parts[:index + 1])
+                    break
+            bases.append(parent)
         bases.extend([*(self.paths if paths is None else paths),
                       BUILTIN_DIR, BUILTIN_CONCEPT_DIR])
         out = []
@@ -2432,8 +2442,13 @@ class _Runner:
                 return VibaProgramErr(problem)
             if sections is None:
                 return None
-            section = f"{parts[-1]}.viba"
-            if section not in sections:
+            # The document stands for the directory it is named after: the name
+            # takes that directory's own name first, and the rest is the file
+            # inside it — `demo/estimate.viba` for `stable_val.demo.estimate`.
+            stem = base.name[: -len(".viba.md")]
+            rest = parts[1:] if parts and parts[0] == stem else parts
+            section = "/".join(rest) + ".viba"
+            if not rest or section not in sections:
                 return None
             return self._module_of_section(base, section, sections[section],
                                            name, base)
@@ -2552,8 +2567,11 @@ class _Runner:
         cached = self.by_path.get(self._key(virtual))
         if cached is not None:
             return self._bind(cached, virtual, name)
+        # The section's imports look in the directory the document stands for —
+        # the document's own — not in the subdirectory the section names inside
+        # it: `demo/estimate.viba` is no directory `demo/` beside the document.
         return self._file_of(virtual, name, text, file_path=str(document),
-                             root=str(base), near=str(base / section))
+                             root=str(base), near=str(document))
 
 
 def _stack(runner: _Runner) -> Stack:

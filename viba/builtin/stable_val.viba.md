@@ -31,7 +31,7 @@
 模式文件的决断顺序写在文件名里（`100` 到 `1100`）；名字前面带数字时，那个数字是这一行的 pattern 取
 几份。这里每一行的 pattern 都写具体类型、不取形参，所以文件名是纯序号。
 
-示例在最后 `examples.viba` 那一章：一个稳定函数跑几次、`with_in_out_dumped` 把每次的声明/实参/答案
+示例在最后 `demo/examples.viba` 那一章：一个稳定函数跑几次、`with_in_out_dumped` 把每次的声明/实参/答案
 各记一份，再按距离看稳定度。
 
 ## `impl.viba`
@@ -511,7 +511,7 @@ pattern A
 value = false
 ```
 
-## `estimate.viba`
+## `demo/estimate.viba`
 
 被测量的稳定函数：答案是一块区域，两个端点由两个宿主函数按这次的样本给出。
 
@@ -557,12 +557,12 @@ __impl__ =
   * $x1 x1
 ```
 
-## `examples.viba`
+## `demo/examples.viba`
 
 一个稳定函数跑几次，`with_in_out_dumped` 把每次的声明、实参、答案各记一份，再按距离看稳定度。
 
 ```viba
-import stable_val.estimate as estimate
+import stable_val.demo.estimate as estimate
 ```
 
 ```viba
