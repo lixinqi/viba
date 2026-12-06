@@ -473,6 +473,8 @@ __impl__ = args.k
                       extra="import stable_val.types as types\n\n")
         stable_answer("answer_absolute", "types.AbsoluteRange",
                       extra="import stable_val.types as types\n\n")
+        stable_answer("answer_gaussian", "types.GaussianValue",
+                      extra="import stable_val.types as types\n\n")
         stable_answer("answer_range4", "types.Region4D",
                       extra="import stable_val.types as types\n\n")
         stable_answer("answer_fuzzy", "impl.FuzzyString",
@@ -531,6 +533,7 @@ __impl__ = args.k
             passes(f"a stable answer of {label} passes", run(name))
         fails_at = None
         passes("an absolute range is a stable answer", run("answer_absolute"))
+        passes("a gaussian value is a stable answer", run("answer_gaussian"))
         fails("a float answer is no stable value", run("answer_float"),
               "answers float, which is no stable value")
         fails("a float answer lists the stable values", run("answer_float"),

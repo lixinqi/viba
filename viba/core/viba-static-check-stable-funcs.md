@@ -270,7 +270,7 @@ Good =
 ### 2.9 稳定值来自 `StableValue`
 
 稳定函数的返回值、以及每个 `stable[T]` 的 `T`，底下的**叶子类型**必须是稳定值：`nil`、`bool`、
-`str`、`FuzzyString`、`int`、`float0to1`、`Region1D` 到 `Region4D`、`AbsoluteRange`（`viba/builtin/stable_val.viba.md`
+`str`、`FuzzyString`、`int`、`float0to1`、`Region1D` 到 `Region4D`、`AbsoluteRange`、`GaussianValue`（`viba/builtin/stable_val.viba.md`
 里 `StableValue` 的那几支）。在它们上面搭复合类型是允许的——积、列表、元组都行；每个叶子必须
 落在这些稳定值里。`unstable[...]` 里面不看：那一段自己声明了不稳定。
 
@@ -362,7 +362,7 @@ AnyEscape =
 
 ```text
 Half answers float, which is no stable value: a stable function answers the stable values —
-nil, bool, str, FuzzyString, int, float0to1, Region1D, Region2D, Region3D, Region4D, AbsoluteRange — or a
+nil, bool, str, FuzzyString, int, float0to1, Region1D, Region2D, Region3D, Region4D, AbsoluteRange, GaussianValue — or a
 composite of them; answer a value that is not stable with `unstable[...]` (the escape)
 ```
 

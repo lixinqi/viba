@@ -8,6 +8,7 @@ import float_measure
 import fuzzy_measure
 import region_measure
 import absolute_measure
+import gaussian_measure
 
 float1 = with_in_out_dumped << (args.env.sub_env << args.env << "float1") << float_measure << $key 1
 float2 = with_in_out_dumped << (args.env.sub_env << args.env << "float2") << float_measure << $key 2
@@ -29,6 +30,12 @@ absolute3 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute3") 
 absolute4 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute4") << absolute_measure << $key 4
 absolute5 = with_in_out_dumped << (args.env.sub_env << args.env << "absolute5") << absolute_measure << $key 5
 
+gaussian1 = with_in_out_dumped << (args.env.sub_env << args.env << "gaussian1") << gaussian_measure << $key 1
+gaussian2 = with_in_out_dumped << (args.env.sub_env << args.env << "gaussian2") << gaussian_measure << $key 2
+gaussian3 = with_in_out_dumped << (args.env.sub_env << args.env << "gaussian3") << gaussian_measure << $key 3
+gaussian4 = with_in_out_dumped << (args.env.sub_env << args.env << "gaussian4") << gaussian_measure << $key 4
+gaussian5 = with_in_out_dumped << (args.env.sub_env << args.env << "gaussian5") << gaussian_measure << $key 5
+
 __impl__ =
     Object
   * $float1 float1
@@ -49,3 +56,8 @@ __impl__ =
   * $absolute3 absolute3
   * $absolute4 absolute4
   * $absolute5 absolute5
+  * $gaussian1 gaussian1
+  * $gaussian2 gaussian2
+  * $gaussian3 gaussian3
+  * $gaussian4 gaussian4
+  * $gaussian5 gaussian5

@@ -1,0 +1,13 @@
+__decl__ =
+     float
+  <- $env Env
+  <= $key int
+
+std =
+     float
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+__impl__ = std << $env args.env << $key args.key

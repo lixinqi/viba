@@ -1,0 +1,25 @@
+import stable_val.types as types
+import estimator_mean
+import estimator_std
+
+__decl__ =
+     types.GaussianValue
+  <- $env Env
+  <= $key int
+
+args = __get_args__ << __decl__
+
+mean_value =
+    estimator_mean
+  << (args.env.sub_env << args.env << "mean")
+  << $key args.key
+
+std_value =
+    estimator_std
+  << (args.env.sub_env << args.env << "std")
+  << $key args.key
+
+__impl__ =
+    Object
+  * $mean mean_value
+  * $std std_value
