@@ -136,9 +136,9 @@ __impl__ =
   宿主拿到的名字都是 `builtin.add`；自己模块里同名定义优先，所以它排在任何别的名字之后
   （[`viba-style.md`](../core/viba-style.md) 第 11 节）。
 - **内建库里的模块与泛型，也照样按名字取**：`viba/` 里 `builtin.viba` 旁边那几个模块（`Y.viba`、
-  `apply.viba`、`sub_env_run.viba`、`sequential.viba`、`if.viba`、`with_in_out_dumped.viba`），以及 `viba/builtin/` 下的那几个
+  `apply.viba`、`sub_env_run.viba`、`if.viba`、`with_in_out_dumped.viba`），以及 `viba/builtin/` 下的那几个
   泛型
-  （`is_closure/`、`unclosure/`、`sequential_impl` 用的 `sequential_step/`）
+  （`is_closure/`、`unclosure/`）
   都不需要 import，带的那个前缀（`builtin.sub_env_run`、`builtin.is_closure`）
   叫的是同一个。`if` 就是其中的一个：条件挑中的那一支才算、另一支的调用不求值，它由那两个开关
   组成（见「分支：用积选择，用和汇合」）。`sub_env_run` 给它的环境取那个名字的
@@ -147,27 +147,6 @@ __impl__ =
   的调用），后者把闭包拆成 `f`（那条 api）与 `captured`（收下的那份积）。调用模式一个 `<<` 对一个
   实参，所以两份各有 1..16 段的 16 个文件（[`viba-pattern.md`](../core/viba-pattern.md) 第 2 节）；
   文件名前面带着份数，决断因此只取份数对得上的那一份（同第 4.1 节）。
-- **`sequential` 把一串步骤按源码里的次序跑完**，整个链的结果就是最后那一步的结果
-  （[`viba/sequential.viba`](../sequential.viba)）：`sequential << $x (…) << $y (…) << (…)` 是一个
-  闭包，环境最后给。每一步都是一次调用；除最后那一步之外，每一步前面带一个 tag（`$x (…)`）—— 跑那次
-  调用，结果记在那个名字下；**最后那个参数不带 tag**，它没有名字，它的结果就是整条链的结果。想返回
-  前面某一步的值，就把那个名字取出来交给内建的 `echo`（`echo << $x V` 原样给出 V）：
-  `<< (echo << $x ($var "x"))`。步骤的实参里也可以是变量引用（`$a ($var "x")`），它们在调用跑起来
-  之前换成值。步骤数决定 `sequential_impl` 选哪一份文件（2..64 步各一份；一步没有 tag 钉住个数，
-  按那次调用的实参个数各一份），一次调用的实参个数决定 `sequential_step` 选哪一份，
-  一个实参的源码形式决定 `tree_apply_closure_only_without_env` 选哪一份（变量引用一份、一次调用按
-  实参个数各一份、别的再一份）。这几份目录里的文件名前面带着份数（`2_200.viba`、
-  `1_101.viba`），所以一条链只取它自己那几份，79 份模式文件不必翻一遍
-  （[`viba-pattern.md`](../core/viba-pattern.md) 第 4.1 节）。每一步、每个实参的调用都跑在自己的数据路径上
-  （`step0`、`arg0` 那样）：一条数据路径只处理一次调用。这几个名字同时把代码里的位置说清楚 ——
-  它站在哪一位、带哪个 tag、调的是哪个函数：`step0/a/add` 是第一步那次 `add` 调用（记在 `$a` 下），
-  最后那一步没有 tag，名字是 `last/echo` 那样，实参那边是 `arg0/a/mul`。名字由设计侧给，见
-  「`sub_env` 的数据路径名字」。
-  变量引用在源码里的样子像一个 tag（`$var "x"`），设计时看不出它将来是什么值，所以它落在的槽位
-  要收得下这个源码形式（`$a Any` 那样）；落成 `$a int` 是程序错。一步的闭包可以是这个文件里的定义、
-  import 进来的模块，或者内建算子都可以；链头是内建**模块**（`sub_env_run`、`apply`、`Y`）时，
-  类型侧还看不出这个片段（判定与实参核对那一层报 PartialError），要它现在就能用，就把它包进一个
-  本文件里的模块再当步骤。
 - **要执行的函数都得拿到环境**：`__decl__` 里可以有 `$env Env` 这个参数，也可以没有。调用时给环境的方式
   一样：一个 `<<` 给一个环境值（`square_sum << (args.env.tmp_env << args.env) << 3 << 4`）。用了，环境
   就给这个参数，模块体用 `args = __get_args__ << __decl__` 和 `args.env` 取到它。没用，**环境不进门**：
@@ -289,7 +268,7 @@ __impl__ = square_sum << (args.env.tmp_env << args.env) << 3 << 4
   `apply_impl[...] << args.f << args.args`，环境缀上去；`apply_impl` 那一支再跑出 `f << $a 1 << $b 2`，
   环境又缀上去，凑成 `f << $a 1 << $b 2 << env`，那次调用才跑。链条多长都这样一层层往后递。
   这次调用返回的那次调用**自己有 `$env Env`** 时，它拿到的就是它跑起来的那一份数据路径：解释器按它
-  源码里的名字给它造一份子环境（模式文件那一层用文件的整名，`sequential_step.300`），免得两个模块挤
+  源码里的名字给它造一份子环境（模式文件那一层用文件的整名，`unclosure.300`），免得两个模块挤
   同一条路径。
 - **不给环境，它就是闭包**：`sg = square_sum << $a 3 << $b 4` 是一个值——源码里的模块名加上已经
   算好的实参，可以存、可以传、可以当 `__impl__`、可以序列化，也可以**换个环境再执行一次**
@@ -362,12 +341,12 @@ __impl__ = demo.print << args.env << ret
 所以 `$sub_env << args.env << ("step0" * step0_name * Step0)` 拿到的子环境叫 `step0/a/add` 那样：
 它站在哪一位、带哪个 tag、调的是哪个函数；`("last" * F)` 是不带 tag 的那一步，名字就是 `last/echo`。
 这样一条数据路径能和代码对上，观测运行结果时看得出每一层是源码里的哪次调用
-（[`sequential_impl/`](../sequential_impl/2_200.viba)、
-[`sequential_step/`](../builtin/sequential_step/2_300.viba) 就是这么起名字的）。几份里一份都没占到
+（[`apply_impl/`](../apply_impl/2_200.viba)、
+[`unclosure/`](../builtin/unclosure/2_200.viba) 就是这么起名字的）。几份里一份都没占到
 东西时，这个积就没有名字：`Environment.sub_env` 当场报错。
 
 解释器自己造的子环境不这样起名字：它的名字是**模块在源码里的那个名字**；选中的模式文件用它的**整名**
-（`sequential_step.300` —— 模块加文件号），上一层的路径末尾已经是那个名字时（泛型模块调用那一层就是
+（`unclosure.300` —— 模块加文件号），上一层的路径末尾已经是那个名字时（泛型模块调用那一层就是
 那个文件的名字）只用文件号（`200`）：那个名字已经在路径上了，再给一遍不多说什么。
 
 **一条数据路径上只该有一次调用**：一次运行里，每个模块调用跑在自己的数据路径上（那是环境的
@@ -675,21 +654,6 @@ __impl__ =
 - **一支是"还欠环境的一次调用"**：别的文件里的一个步骤（`counters.tick`）、一次还没有环境的调用，
   或者用 `builtin.echo` 包好的一个已经算好的值。给了环境就是执行，所以一支**自己不要给环境**：给了，
   那一支会在条件说话之前就跑掉。
-- **一支要好几步、或者有一个现在还不该算的值，就包成一条 `sequential` 链**：viba 没有 `block`，
-  也没有 `lambda: value`，`sequential` 起的就是这两件事的作用 —— 链上那几步都是还欠环境的调用，整块
-  在开关给它环境的时候才跑，所以走不到的那一支里一步都不跑：
-
-  ```viba
-  block =
-      sequential
-    << $n (counters.add_to << $x 40)
-    << (builtin.echo << $x ($var "n"))
-  ```
-
-  这条链**自己不给环境**（链上不给 `… << args.env` 那一环）：不给，它才是"还没算的一块"
-  （[`tests/data/if/a_side_is_a_block.viba`](../../tests/data/if/a_side_is_a_block.viba)、
-  [`a_block_of_two_steps.viba`](../../tests/data/if/a_block_of_two_steps.viba)、
-  [`a_block_in_the_side_that_is_not_taken.viba`](../../tests/data/if/a_block_in_the_side_that_is_not_taken.viba)）。
 - **`if` 自己是一次模块调用，环境是它的一个参数**：给它的那个层要是它自己的一层
   （`args.env.sub_env << args.env << "if"`，或者 `args.env.tmp_env << args.env`），它把这一层交给两个
   开关，开关再给那一支的孩子挂在这一层下面（`…/if/echo_or_never`、`…/if/never_or_echo`）。环境是这次
@@ -699,7 +663,7 @@ __impl__ =
 
 这条路的边角案例在 [`tests/test_interpreter_if.py`](../../tests/test_interpreter_if.py)：一份用例一个文件
 （[`tests/data/if/`](../../tests/data/if)），覆盖条件挑中哪一支、走不到的那一支仍然不求值（包括那一支没有
-实现或者会崩，也包括那些用 `sequential` 包成一块的、一步都不跑的一整块）、嵌套的 `if`、取到 `never`
+实现或者会崩）、嵌套的 `if`、取到 `never`
 的答案、环境给成本文件自己那一层会被拒、`builtin.if` 这个拼法，以及那一支跑在哪一层。
 
 ### 怎么搭出来的：两个开关组成的一个和
@@ -789,7 +753,7 @@ never | a = a
 是同一份积；一个名字代表一份积时也一样 —— 在 `inner = tagged["b", 1] * tagged["c", 2]` 之下，
 `tagged["a", 0] * inner` 就是三个成员的那份积。判定层摊开积用的是同一条规则（`is_sub_type`），
 所以一份积的**值**与它的**类型**说的是同一件事：按 tag 取成员时，隔着这层名字也取得到
-（`sequential_impl` 的 `vars` 就是一层层这样堆起来的）。带 tag 的成员不摊开：`$x (A * B)` 是
+（`apply_impl` 的 `vars` 就是一层层这样堆起来的）。带 tag 的成员不摊开：`$x (A * B)` 是
 `$x` 那一个成员，它的值才是那份积。
 
 和里只剩一个非 never 分支时，结果就是该分支；所有分支都是 never 时，结果是 never；
@@ -912,18 +876,17 @@ $keys     : list[str] <- $env Env <- $table Any
 ```
 
 环境跟别处一样，按 `$env` 这个 tag 给，或者那一份本身就是环境（`args.env`）；给在链上哪一位都认，
-`apply` 与 `sequential` 就是把环境缀在调用末尾的。**这一条对外总是要**：没给环境时这条链是闭包——
-一份还欠着环境的调用，跟 `add << $a 1` 一样。这正是这五个能当 `sequential` 的一步的原因：步骤
-由跑链的那一方给环境，给环境之前它们只是欠着实参的调用
-（`tests/data/sequential/a_member_in_a_step.viba`）。**实现里不用它**：这五个只从自己的实参算出
-答案，环境给的是哪一份答的都一样。所以解释器自己拼出来的链（方括号简式 `xs[1]` 就是）在那一位
+`apply` 就是把环境缀在调用末尾的。**这一条对外总是要**：没给环境时这条链是闭包——
+一份还欠着环境的调用，跟 `add << $a 1` 一样：调用由跑链的那一方给环境，给环境之前它们只是
+欠着实参的调用（`tests/data/containers/a_member_call_is_a_closure.viba`）。**实现里不用它**：这五个
+只从自己的实参算出答案，环境给的是哪一份答的都一样。所以解释器自己拼出来的链（方括号简式 `xs[1]` 就是）在那一位
 给的是 `nil`——那是"现在跑"，不是"这个成员不要环境"：`$len << xs << $env nil` 跟
 `$len << xs << args.env` 答的是同一个数。
 
 成员自己的实参按位置给（`$len << xs << $env nil`），也可以按它们自己的名字给（`$container`、
 `$address`、`$piece`、`$table`、`$value`、`$name`）。一个带着**别的 tag** 的实参仍然落在这个成员
-自己第一个空着的参数上——步骤的实参就是这样：`$n ($len << $x xs)` 里 `$x` 是这一步记名字用的
-tag，`xs` 落进 `$container`，`$n` 才是这一步结果记的名字。
+自己第一个空着的参数上：`$n ($len << $x xs)` 里 `$x` 是那个外层实参的 tag，`xs` 落进
+`$container`，`$n` 是外层实参记的名字。
 
 判定层取这样一条链时把环境去掉——环境是调用的规矩而不是实参，每一条调用都是这么取的
 （[`viba/partial.py`](../partial.py)）——然后给出**这个成员答什么**：`$len` 是 `int`、`$in` 是

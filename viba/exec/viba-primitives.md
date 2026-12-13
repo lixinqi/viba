@@ -18,7 +18,7 @@
 |---|---|---|
 | 算子与环境的类型 | `builtin` 这个概念的 69 个成员，`Environment`，以及同一个类型的另一个名字 `Env` | `viba/builtin.viba` |
 | 解释器自己实现 | `$get_attr`、`$get_item`、`$in`、`$len`、`$keys`、`__dyn_call__`、`__get_args__` | `viba/interpret.py` |
-| 内建模块与泛型 | `apply`、`if`、`branch`、`sequential`、`sub_env_run`、`with_in_out_dumped`、`Y`、`y_helper`、`resumable`、`interpret_result`、`type`、`viba_type_descriptor`、`Optional[T]`（`T \| nil`）、`is_closure`、`unclosure` | `viba/` 与 `viba/builtin/` |
+| 内建模块与泛型 | `apply`、`if`、`branch`、`sub_env_run`、`with_in_out_dumped`、`Y`、`y_helper`、`resumable`、`interpret_result`、`type`、`viba_type_descriptor`、`Optional[T]`（`T \| nil`）、`is_closure`、`unclosure` | `viba/` 与 `viba/builtin/` |
 
 同一个成员有两种源码形式：`add` 与 `builtin.add` 是同一次调用，宿主两次拿到的名字都是
 `builtin.add`。谁赢：模块自己给的定义先，然后是 `import` 进来的名字，内建是最后一站 ——
@@ -174,7 +174,7 @@ add << $x 3 << $y 4                      # 没给环境：这条链是一个闭�
 | `never_or_echo` | `Any <- $env Env <- $cond bool <- $get_v (Any <- $env Env)` | 条件假就给那一支的值，否则给 `never` |
 
 `echo` 的用处是把一个已经算好的值变成"欠着环境的一次调用"：`echo << $x V` 对任何环境都答 V，
-所以它能放在函数类型的参数位置上、能当 `sequential` 的最后一步、能当 `if` 的一支。
+所以它能放在函数类型的参数位置上、能当 `if` 的一支。
 
 `echo_or_never` 与 `never_or_echo` 的 `$get_v` 是**函数型的参数**：源码里那个实参不在原地算，
 交给实现，由实现决定算不算、在哪个环境下算。`if` 就是这两个开关的和
@@ -230,7 +230,7 @@ add << $x 3 << $y 4                      # 没给环境：这条链是一个闭�
 冒号后面是那一段源码。
 
 解释器自己造的子环境用的是另一套名字：模块在源码里的名字，或者它选中的那个模式文件的整名
-（`sequential_step.300`）—— 父环境的数据路径已经以这个名字结尾时只用文件号那一段，不再重复一遍。
+（`unclosure.300`）—— 父环境的数据路径已经以这个名字结尾时只用文件号那一段，不再重复一遍。
 
 ### 3.2 数据路径与环境的链
 
@@ -288,7 +288,7 @@ $keys     : list[str] <- $env Env <- $table Any
 
 这五份签名写在一处（`viba/viba_ast/tagged.py` 的 `interpreter_member_chain`），运行与判定两层
 取的是同一份。**环境这一条对外总是要**：没给环境时这条链是闭包——跟 `add << $a 1` 一样是欠着实参
-的调用，所以这五个成员能当 `sequential` 的一步（环境由跑链的那一方给，第 6.4 节）。**实现里不用
+的调用。**实现里不用
 它**：答案只从成员自己的实参算出来，所以解释器自己拼链时那一位给的是 `$env nil`（方括号简式
 `xs[1]` 就是这样）：那就是"现在跑"。
 
@@ -528,37 +528,6 @@ if
 由开关在它自己的子环境里跑。没被选中的那一支答 `never`，和 `never | a = a` 一起被丢掉 ——
 那一支的调用从头到尾没算过，连它的实参也没算。条件是一个 `bool`，
 所以"能不能问出一个 `bool`"决定 `if` 用得上用不上（第 10 节）。
-
-一支要好几步时，用 `sequential` 包起来（第 6.4 节）：它的步骤是还欠着环境的调用，
-开关给它们环境时才跑。
-
-### 6.4 `sequential` —— 按顺序跑一条链，答最后一步的答案
-
-```viba
-sequential : Any <- $steps ...
-```
-
-```viba
-sequential
-  << $x (add << $a 1 << $b 2)              # 带 tag：跑了，答案记在 $x 下
-  << (echo << $x ($var "x"))               # 最后一步不带 tag：它的答案就是整条链的答案
-```
-
-每一步都是一个调用，跟在 `<<` 后面，按源码里的顺序，一步不落。除最后一步外每一步都带 tag：
-这一步跑了，答案记在那个 tag 下。最后那一个实参不带 tag，它的答案就是整条链的答案 ——
-要把前面记住的名字交回去，就用 `echo` 把它交出去（`echo << $x ($var "x")`）。
-一次调用的实参里可以给出变量引用（`$a ($var "x")`），这一步跑之前，那些名字由前面记住的值答出来，
-所以它们落在的槽位要收得下这个源码形式（给成 `$a Any` 那样）。
-
-这条链本身是闭包：环境最后给，给了才跑。步骤可以是本文件里的定义、`import` 进来的模块、
-内建算子，或者第 4 节那五个内建成员（`$len << $x xs` 也是一条欠着环境的闭包，环境照样由跑链的
-那一方给）。链头是内建**模块**（`sub_env_run`、`apply`、`Y`）时，判定那一侧还看不出这一段，
-要这一步现在就能用，就把它包进本文件里的一个模块再当步骤
-（[`viba-interpreter.md`](viba-interpreter.md)，「一个可执行的模块」）。
-
-每一步跑在自己的一条数据路径上，名字由它站的位置、带的 tag 和调的函数拼出来
-（`step0/a/add`，最后一步是 `last/echo`），一个实参一个孩子（`arg0/a/mul`），
-所以一条数据路径只处理一次调用，也能对着代码看回去。
 
 ### 6.5 `with_in_out_dumped` —— 调一次函数，把进和出记在它旁边
 

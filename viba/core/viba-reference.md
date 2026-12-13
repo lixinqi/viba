@@ -25,7 +25,7 @@ unary_expr : tag_path member_expr | member_expr
 tag_path : TAGGED_CLASS_NAME | tag_path DOT CLASS_NAME
 name_tail : DOT CLASS_NAME name_tail | (empty)
 member_expr : member_expr DOT CLASS_NAME | type_app_expr
-type_app_expr : CLASS_NAME name_tail optional_type_args | primary_expr
+type_app_expr : CLASS_NAME name_tail optional_type_args | type_app_expr HINT_BLOCK | primary_expr
 optional_type_args : LBRACKET partial_expr adt_arg_list RBRACKET | LBRACKET RBRACKET | (empty)
 adt_arg_list : COMMA partial_expr adt_arg_list | (empty)
 primary_expr : CLASS_NAME | literal | NIL | NEVER | ANY | ELLIPSIS | LPAREN partial_expr RPAREN | LPAREN adt_expr_list RPAREN | HINT_BLOCK
@@ -72,7 +72,7 @@ literal : FLOAT | INT | STRING | SINGLE_STRING | TRIPLE_STRING | BOOLEAN
 | 顶 | `Any` | 所有类型都是它的子类型，只有它自己（或与它相等的，如 `Any \| int`）在它下面 |
 | 省略 | `...` | 开着的、可变参数的类型 |
 | 元组 | `(A, B, C)` | 按位置的积（顺序有意义），不是带 tag 的 `*` 的语法糖 |
-| 提示块 | `{ ... }` | 任意文字，可以嵌套——类型的备注，或某一步实现来处的提示 |
+| 提示块 | `{ ... }` | 任意文字，可以嵌套——类型的备注，或某一步实现来处的提示；`A { ... }` 是 `A * { ... }` 的简写（写在任意类型后面，可以接连写几个），单独一个 `{ ... }` 与 `void { ... }` 同义 |
 | import | `import a.b [as c]` | 模块引用（顶层） |
 | `__import__` | `d = __import__ << args.env << "a.b.c"` | 运行时取模块（泛型目录也行：`d[T]` 应用它），名字可以是数据 |
 

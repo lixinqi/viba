@@ -444,7 +444,15 @@ def p_name_tail(p):
 
 def p_type_app_expr(p):
     """type_app_expr : CLASS_NAME name_tail optional_type_args
+    | type_app_expr HINT_BLOCK
     | primary_expr"""
+    if len(p) == 3 and isinstance(p[2], HintBlock):
+        # `A { h }` is the sugar for `A * { h }`: the hint belongs to the type
+        # it stands next to, and it can be repeated (`A { h } { i }`). `A`
+        # itself may be `nil` (`void { h }` is the bare `{ h }`), a name, a
+        # generic application, or a parenthesized type.
+        p[0] = Product(p[1], p[2])
+        return
     if len(p) == 4:
         name = p[1] + p[2]
         if p[3] is not None:
@@ -888,6 +896,20 @@ if __name__ == "__main__":
         ("EmptyApp = ListLiteral[]", "Application of no arguments"),
         ("EmptyAppInSum = ListLiteral[] | nil", "Empty application in a sum"),
         ("HintBlockComplex = ({res {OK} | {err}} <- {inp})", "Complex hint block expression"),
+        # ====== HINTS ATTACHED TO A TYPE (`A { h }`) ======
+        ("HintAttached = str { 名字 }", "A hint attached to a name"),
+        ("HintAttachedField = Object * $name str { 名字 }", "A field's hint"),
+        ("HintAttachedGeneric = list[int { 0 .. 100 }] { 长度固定为 5 }",
+         "Hints inside and after a generic"),
+        ("HintAttachedChain = a.b.c { 名字 }", "A hint after a dotted name"),
+        ("HintAttachedTwice = A { h } { i }", "Two hints in a row"),
+        ("HintAttachedProduct = A * B { h }", "A hint on the right member"),
+        ("HintAttachedSum = A | B { h }", "A hint on a sum's right side"),
+        ("HintAttachedExponent = A <- B { h }", "A hint on the argument"),
+        ("HintAttachedGrouped = (A * B) { h }", "A hint on a parenthesized type"),
+        ("HintAttachedVoid = void { h }", "A hint on the unit"),
+        ("HintAttachedTagged = $x str { h }", "A hint under a tag"),
+        ("HintAttachedSingle = 1 { h }", "A hint on a literal"),
         # ====== IMPORT TESTS ======
         ("import numpy", "Plain import"),
         ("import fx.graph", "Dotted module import"),

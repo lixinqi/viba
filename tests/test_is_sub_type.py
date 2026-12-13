@@ -156,6 +156,12 @@ def run_design_review():
 def run_py_side_cases():
     """What data files cannot express: judgments made in code, env behavior."""
     check_result(is_sub_type(entry_type("42"), entry_type("int")), True, "42 <: int")
+    # `A { h }` is the sugar for `A * { h }`: a hint attached to the unit is
+    # the bare hint block, so `{ h }` and `void { h }` are the same type.
+    check_result(is_sub_type(entry_type("{ hint }"), entry_type("void * { hint }")),
+                 True, "the bare hint block <: the hint on the unit")
+    check_result(is_sub_type(entry_type("void * { hint }"), entry_type("{ hint }")),
+                 True, "the hint on the unit <: the bare hint block")
     # `...` is the rest marker: a tagged type and a product type are its
     # residents, and a plain type is none.
     check_result(is_sub_type(entry_type("$n 39"), entry_type("...")), True,

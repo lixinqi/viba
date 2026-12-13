@@ -89,7 +89,6 @@ DEFAULT_EXCLUDES = (
     "tests/corpus",
     "tests/data",
     "viba/apply_impl",
-    "viba/sequential_impl",
     "viba/builtin",
 )
 
@@ -630,7 +629,8 @@ def _product_fields(tree) -> List[Tagged]:
 
 
 def _field_documented(field: Tagged) -> bool:
-    """Whether a field is written `$name ($field_type * { comment })`."""
+    """Whether a field carries a comment: `$name $type { comment }`, the sugar
+    for `$name ($type * { comment })`."""
     body = field.type
     if not isinstance(body, (Product, ProductChain)):
         return False
@@ -867,7 +867,8 @@ def check_document(source: str, path: str = "<markdown>",
 
     The first-level heading is the viba file's path name; a `viba` block holds
     one `=` at most; the name on the left of `=` is part of the heading above
-    the block; a field is written `$name ($field_type * { comment })`; an import
+    the block; a field carries its comment as `$name $type { comment }` (or the
+    longer `$name ($type * { comment })`); an import
     and an assignment keep out of one block; a definition stands before the
     definitions it uses; a name the block uses is written in backticks in the
     heading, and so is a viba file name.
@@ -951,7 +952,8 @@ def check_document(source: str, path: str = "<markdown>",
             found.append(Violation(
                 path, line, 1, "document-field",
                 f"the field {field.tag} is written "
-                f"`$name ($field_type * {{ comment }})`"))
+                f"`$name $type {{ comment }}` "
+                f"(or `$name ($type * {{ comment }})`)"))
     for (number, text), names in heading_names.items():
         for name in sorted(names):
             if _bare_in(text, name):

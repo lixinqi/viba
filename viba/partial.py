@@ -604,7 +604,7 @@ def _matches(declared, given, module, given_module, judge) -> bool:
     given type has to fit the declared one, so `(A <- $b B) << $b C` is legal
     only when `C <: B`. A slot that holds a product is the exception: a piece
     tagged with something that names no slot is a product of one member, and that
-    is where it goes (`$len << $x xs` in a step of `sequential`), keeping its own
+    is where it goes (`$len << $x xs`), keeping its own
     tag at the call — the same slot the runtime picks (`_Pending.slot_for`,
     `viba/type.py`, `takes_a_product`). An argument with no tag in the source
     takes the next free slot, the way a call gives one, if it fits there: that is

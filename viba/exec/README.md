@@ -95,9 +95,6 @@ print(exec(access.leaf(result.by_tag("$ok")).ok_value, environ))
 | `branch.viba` | 那两个开关的另一份模块写法（`echo_or_never` / `never_or_echo`）；教程与用例拿它讲懒实参，宿主实现见 `tests/branch.py` |
 | `sub_env_run.viba` | 在一个具名子环境里跑一次调用——`Y.viba`、`apply.viba` 在它旁边 |
 | `resumable.viba` | 太深的调用链拆成的工作清单：一次一个任务，带它的数据路径和那次调用 |
-| `sequential.viba`、`sequential_impl/` | 按顺序跑一串步骤的内建：每个步骤数一个文件，每一步在自己的子环境里跑，名字由站的位置、带的 tag 和调用的函数给（`step0/a/add`、`last/echo`），最后一步的结果就是这一串的结果 |
 | `builtin/is_closure/`、`builtin/unclosure/` | 闭包上的两个内建泛型：源码里的一次调用是不是闭包，以及把它拆开——每个实参个数（1..16）一个文件 |
-| `builtin/sequential_step/` | `sequential` 怎么跑一步：一次带 1..16 个 tag 实参的调用，每个实参在自己的子环境里算，名字同样给法（`arg0/a/mul`） |
-| `builtin/tree_apply_closure_only_without_env/` | 一次调用的一个实参怎么当成它自己的树算出来：`$var "x"` 变成那个名字持有的值，一次调用同样往下算一层再在这个环境的子环境里跑，别的值原样——每个实参个数一个文件 |
 
 

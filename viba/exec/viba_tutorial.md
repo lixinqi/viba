@@ -173,7 +173,7 @@ __impl__ = demo.print << args.env << ret
 
 `import` 到哪儿找是环境的事（先 import 旁边、再 `viba_path` 按顺序、最后内建目录 `viba/` 与
 `viba/builtin/`）；内建库里的模块与泛型不用 import —— `Y`、`apply`、`sub_env_run`、
-`sequential`、`is_closure`、`unclosure` 直接用名字就是它（加了 import 也一样），它们就在搜索路径的
+`is_closure`、`unclosure` 直接用名字就是它（加了 import 也一样），它们就在搜索路径的
 最后一站。
 
 `args.env.sub_env << args.env << "add_demo"` 拿一个子环境：**它带着父级的 compute**，数据路径是

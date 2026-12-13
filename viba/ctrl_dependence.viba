@@ -1,0 +1,23 @@
+# ctrl_dependence — answer the value given first; every other argument is a
+# control dependence: it is run for what it does, and its answer is dropped.
+#
+# `ctrl_dependence << $x (…) << (…)` is the identity on its first argument. It
+# has no `$env Env`: the environment a caller gives this call runs it, and each
+# control dependence is given a child of it.
+#
+#     value =
+#         ctrl_dependence
+#       << $x (add << $a 1 << $b 2)
+#       << (with_in_out_dumped << (…) << f << $key 1)
+
+__decl__ =
+     Any
+  <- $x Any
+  <- ...
+
+args =
+     __get_args__
+  << __decl__
+
+__impl__ =
+    args.x

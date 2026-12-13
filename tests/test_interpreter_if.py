@@ -6,8 +6,7 @@
 `branch.py` 的那两个函数就是它们。
 
 用例在 `tests/data/if/`：每份文件自己给出环境与条件，每一支都是"还欠环境的一次调用"（或者是
-`builtin.echo` 包好的一个值，或者一条 `sequential` 链 —— viba 没有 `block`，也没有
-`lambda: value`，`sequential` 起的是这两件事的作用）。条件挑中的那一支跑在开关给它的孩子环境里
+`builtin.echo` 包好的一个值）。条件挑中的那一支跑在开关给它的孩子环境里
 —— 那份调用拿到的层下的 `echo_or_never` 或 `never_or_echo`；走不到的那一支连它那一整块都不跑。
 
     python3 tests/test_interpreter_if.py
@@ -51,9 +50,6 @@ CASES_TO_RUN = [
     ("the_untaken_side_has_no_implementation", "value", 41, ["tick"]),
     ("a_value_already_worked_out", "value", 9, []),
     ("the_branch_still_owes_arguments", "value", 41, ["add_to"]),
-    ("a_side_is_a_block", "value", 41, ["add_to"]),
-    ("a_block_of_two_steps", "value", 42, ["add_to", "add_step"]),
-    ("a_block_in_the_side_that_is_not_taken", "value", 7, []),
     ("both_sides_take_a_file", "value", 7, []),
     ("the_other_side_takes_another_file", "value", "kept", []),
     ("a_nested_if", "value", 41, ["tick"]),

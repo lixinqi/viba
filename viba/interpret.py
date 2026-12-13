@@ -5073,8 +5073,7 @@ class _Activation:
         The call is the member's own signature (`interpreter_member_chain`): the
         environment first, then what that member takes. The environment is required,
         the way it is of every call that runs: a chain that has not been given one is
-        a closure, the way every call without one is — that is what lets such a chain
-        be a step of `sequential`. Nothing the six answer is read off that
+        a closure, the way every call without one is. Nothing the six answer is read off that
         environment, so the `nil` the interpreter's own chains spell there (`xs[1]`)
         runs one where it stands (viba/exec/viba-interpreter.md).
         """
@@ -5531,12 +5530,12 @@ class _Pending(Function):
         """The name of the sub-environment this call runs in.
 
         The module's name in the source, or — when a pattern file was chosen —
-        that file's whole name (`sequential_step.300`), so that a data path can be
+        that file's whole name (`unclosure.300`), so that a data path can be
         read back against the code: every layer says which module (and which of its
         files) runs there.
 
         The layer above may already carry that name — a generic module call is
-        named by the file it chose (`sequential_impl.200`) — and then the file's
+        named by the file it chose (`apply_impl.200`) — and then the file's
         number alone says the rest of it: repeating a name the path already ends
         with would say nothing more.
         """
@@ -5724,8 +5723,7 @@ class _Pending(Function):
         The environment is the member's own first parameter and no argument lands
         on it: an argument the source tags with the name of one of the member's
         other parameters goes to that one, and any other — no tag at all
-        (`$len << xs`), or the tag of the piece itself, which is how a step of
-        `sequential` remembers where its answer goes (`$x 2`) — goes to the first
+        (`$len << xs`), or the tag of the piece itself (`$x 2`) — goes to the first
         of the member's own parameters that is free. The environment is given under
         `$env`, or as an environment (`_give_func` below).
         """

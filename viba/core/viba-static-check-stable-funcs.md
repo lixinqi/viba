@@ -17,7 +17,7 @@
 static_check_stable_funcs =
     Result[void]
   <- $viba_path list[str]
-  <- $importable_module_name (str * { dot-splited module name })
+  <- $importable_module_name str { dot-splited module name }
   <- Hint[{
       $viba_path 是找模块的目录列表，$importable_module_name 是点分模块名；模块按运行时同一个 loader 读
       （viba.interpret._Runner），import 在哪里解析得上，这里就在哪里解析。

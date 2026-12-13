@@ -89,10 +89,13 @@ Request`（这个参数是什么）或 `$d int`（哪个 d？）。
 ```viba
 ExternalOnlyPublic =
      tagged[__type__, Object]
-  * $statement (str * { 外部只依赖 public，types/apis 是内部实现 })
-  * $evidence (str * { 原话：外部只能依赖 public })
+  * $statement str { 外部只依赖 public，types/apis 是内部实现 }
+  * $evidence str { 原话：外部只能依赖 public }
   * { 正例见 examples/ExternalOnlyPublic/positive }
 ```
+
+字段的说明可以直接跟在类型后面（`$statement str { … }`），它是 `$statement (str * { … })` 的简写，
+两种写法都认；简写读起来干净，写字段时用它。`{ … }` 自己还是一个提示块，可以单独当一项。
 
 这几项是并列的：带 tag 的那一项、两个 `str` 成员、一个提示块。**不要**把积写进 `tagged` 的第二个参数
 ——`tagged[__type__, Object * $statement (...)]` 只说明"有一个成员，它的 tag 是定义名、里面装着这个
@@ -226,8 +229,7 @@ Nested = $nested list[dict[str, int]]
   按名字取成员是另一个：`$get_attr`（见 [`viba-interpreter.md`](../exec/viba-interpreter.md)）。
 - **环境排在第一位，而且总是要**：`$get_item`、`$in`、`$len`、`$keys`、`$get_attr` 这五个名字是解释器
   自己答的内建成员，签名跟别的调用一样以 `$env Env` 开头。没给环境时链留着不动，那是一条**闭包**——
-  正因如此它们能当 `sequential` 的一步（环境由跑链的那一方给，
-  [`viba-interpreter.md`](../exec/viba-interpreter.md)）。实现里不用这份环境：答案只从成员自己的实参算出来，
+  实现里不用这份环境：答案只从成员自己的实参算出来，
   所以解释器自己拼链时那一位给的是 `nil`（方括号简式 `xs[1]` 就是这样），给 `nil` 跟给真环境答的一样。
 - **方括号是它的简式**：`xs[1]` 就是 `$get_item << xs << $env nil << 1`，`table["k"]` 就是
   `$get_item << table << $env nil << "k"`，容器可以是一条名字路径（`box.xs[1]`）。方括号只跟在名字后面，
@@ -337,20 +339,18 @@ Area =
   `builtin` 的成员。
   所以 `Environment` / `Env` 和 `builtin.echo` 都不需要任何 import。
 - **内建库里的模块与泛型，名字也一样可见。** `viba/` 里 `builtin.viba` 旁边那几个模块
-  （`Y.viba`、`apply.viba`、`sub_env_run.viba`、`sequential.viba`、`if.viba`、`branch.viba`），以及
+  （`Y.viba`、`apply.viba`、`sub_env_run.viba`、`if.viba`、`branch.viba`），以及
   `viba/builtin/` 下的那些泛型
-  （`is_closure/`、`unclosure/`、`sequential_step/`）对每个模块
+  （`is_closure/`、`unclosure/`）对每个模块
   可见，优先级同样最低（自己模块的同名定义、import 优先）：用 `Y << step << …`、
   `apply << f << args`、`sub_env_run << $sub_env_name "low" << env << f << …`、
   `if << $env … << $cond c << $t (…) << $f (…)`、
-  `is_closure[add << $a 1].value`、`sequential << $x (…) << $y (…)` 都不用 import，
+  `is_closure[add << $a 1].value` 都不用 import，
   带前缀的 `builtin.sub_env_run` 与 `builtin.is_closure` 叫的是同一个。用 `import` 也照旧。
 - **分支用 `if`。** 条件挑哪一支是运行时的事，所以分支是运行时的一个和，不是提示：`if` 收一个
   条件与两支（两支都是函数类型的参数），只有条件挑中的那一支被跑过（见
   [`viba-interpreter.md`](../exec/viba-interpreter.md) 的「分支：用积选择，用和汇合」）。一支是别的文件里
-  的一个步骤、一次还没给环境的调用、或者用 `builtin.echo` 包好的值；一支要好几步，就把它包成一条
-  `sequential` 链 —— viba 没有 `block`，也没有 `lambda: value`，`sequential` 起的就是这两件事的
-  作用，链上那几步在开关给它环境的时候才跑。自己拼两个开关的和只在
+  的一个步骤、一次还没给环境的调用、或者用 `builtin.echo` 包好的值。自己拼两个开关的和只在
   一支要一直活着、或者要把好几支并起来时才有用。
 - **`builtin` 的成员是内建算子，两种源码形式是同一次调用。** `builtin.add << $env args.env << $x 3 << $y 4`
   和 `add << $env args.env << $x 3 << $y 4` 叫的是同一个成员：带前缀的是它的全名，不带前缀的那个

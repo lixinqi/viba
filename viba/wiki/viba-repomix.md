@@ -9,7 +9,7 @@
 ```viba
 VibaRepoMix =
     (str * { markdown file content })
-  <- $viba_code_dir (str * { directory containing viba code })
+  <- $viba_code_dir str { directory containing viba code }
 ```
 
 答的是那份文档的内容，没有错误这一支：给一个不存在（或者不是目录）的路径，目录里没有代码，

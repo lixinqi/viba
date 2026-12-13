@@ -130,15 +130,8 @@ type = A
 （[`viba/builtin/is_closure/`](../builtin/is_closure/1_100.viba)、
 [`viba/builtin/unclosure/`](../builtin/unclosure/1_100.viba)）：各给 1..16 段的 16 个文件，
 前者给出 `value`（`true` / `false`，16 段以上落到最后那份兜底），后者给出 `f`（链头那条 api）与
-`captured`（收下的那些实参合成的一份积）。内建的 `sequential` 也是这么分的：它的
-[`sequential_step/`](../builtin/sequential_step/1_200.viba) 认一步那次调用（带 1..16 个 tag 实参
-各一份），
-[`tree_apply_closure_only_without_env/`](../builtin/tree_apply_closure_only_without_env/2_300.viba)
-认一个实参（一次变量引用一份、一次调用按实参个数各一份、别的再一份），
-[`viba/sequential_impl/`](../sequential_impl/2_200.viba) 按步骤数各一份（2..64；一步没有 tag 钉住
-个数，按源码里的调用实参个数各一份）
-（[`viba-interpreter.md`](../exec/viba-interpreter.md)）。这几份目录里的文件名前面都带着份数
-（第 4 节），所以决断不必翻完整个目录。
+`captured`（收下的那些实参合成的一份积）。这几份目录里的文件名前面都带着份数（第 4 节），
+所以决断不必翻完整个目录。
 
 形参拿的是那一位**在源码里的整块** —— tag 也是那一块的一部分。`pattern A <- $env Env <- B <- C`
 对着 `int <- $env Env <- $a int <- $b int` 时，`B` 是 `$a int`、`C` 是 `$b int`；这个成员
@@ -247,7 +240,7 @@ __impl__ = wrapper << add2 << $b 1 << args.env     # 3
 给实参要讲出它落在哪个 tag 上（`$a 2`）：不带 tag 的实参按位置落到函数自己的参数上，环境不占位置
 （`viba-interpreter.md` 的「模块的参数」一节）。带 tag、但那个 tag 不是参数名的实参落进第一个收得下积的
 参数（`Any`、`Object`，或者一个积），并带着自己的 tag 进去——一个成员构成的积就是按那个成员本身拼的
-（`$x 1`），所以 `sequential` 的一步把实参交给内建算子时（`$n ($len << $x xs)`），`$x` 留在实参上，
+（`$x 1`），所以一个外层实参把实参交给内建算子时（`$n ($len << $x xs)`），`$x` 留在实参上，
 `xs` 落进 `$len` 自己的 `$container`。
 
 一个文件里也可以有自己的定义，成员取到自己定义的名字就在这个文件里取：
@@ -368,9 +361,8 @@ type = tagged[arg_name, T]           # 又建回 `$a int`
 
 ### 4.1 名字上带着的份数：事先分好的桶
 
-一个泛型的文件多了（`sequential_impl` 有 79 份，`apply_impl`、`unclosure`、`sequential_step` 各
-16 份，`is_closure` 17 份 —— 它多一份兜底 `1700.viba`），逐个编过来才认出哪一份接得住，代价就
-落在每次应用上。所以**文件名
+一个泛型的文件多了（`apply_impl` 与 `unclosure` 各 16 份，`is_closure` 17 份 —— 它多一份兜底
+`1700.viba`），逐个编过来才认出哪一份接得住，代价就落在每次应用上。所以**文件名
 在决断顺序前面可以再带一个数：这一份取几份**（`2_200.viba` 取两份，决断顺序是 200）。决断先数
 一遍这次应用摆出来几份，只取那个份数的文件 —— 份数是事先分好的**桶**，跳到桶里就不必翻整份目录。
 
@@ -417,10 +409,6 @@ A | B | C` 在 `int | str` 上取两份，在 `int | str | bool` 上取三份，
 # viba/apply_impl/，名字上的份数是积的成员个数
 # 1_100.viba    pattern tagged[arg0_name, Arg0]
 # 2_200.viba    pattern tagged[arg0_name, Arg0] * tagged[arg1_name, Arg1]
-
-# viba/sequential_impl/，名字上的份数是步骤数（一步没有 tag 钉住个数，按那次调用的实参个数）
-# 2_200.viba    两步：pattern tagged[step0_name, Step0] * Last
-# 1_101.viba    一步，这次调用给了一个实参：pattern F << tagged[arg0_name, Arg0]
 ```
 
 一个泛型里可以两种文件都有：带了份数的照份数跳，没带份数的每次都取（`is_closure/1700.viba`

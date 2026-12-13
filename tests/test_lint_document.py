@@ -81,7 +81,7 @@ def run() -> None:
     check(violations_of("bad_name.viba.md")[0].line == 6,
           "the name diagnostic is on the definition's line")
     check(rules_of("bad_field.viba.md") == ["document-field"],
-          "a field that is not `$name ($field_type * { comment })` is reported")
+          "a field without a comment is reported")
     check(violations_of("bad_field.viba.md")[0].line == 8,
           "the field diagnostic is on the field's line")
     check(violations_of("hint_equals.viba.md") == [],

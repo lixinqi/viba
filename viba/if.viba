@@ -19,16 +19,6 @@
 # its environment itself is a call that runs right there, so that side runs
 # whatever the condition says.
 #
-# Several steps — or a value that must not be computed yet — are a `sequential`
-# chain. This language has no `block` and no `lambda: value`; `sequential` does
-# both jobs: its steps are calls that still owe their environment, so the block
-# runs when, and only when, the switch hands it one.
-#
-#     block =
-#         sequential
-#       << $n (counters.add_to << $x 40)
-#       << (builtin.echo << $x ($var "n"))
-#
 # The environment is a parameter: giving it is what runs this call, and every
 # module call gets a sub-environment of its own
 # (`args.env.sub_env << args.env << "if"`), so two if/else at one place answer
