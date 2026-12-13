@@ -1,0 +1,5 @@
+Record =
+    tagged[__type__, Object]
+  * $api_time (float | nil)
+    { 记录的服务处理耗时；单位秒；缺省为 nil }
+  * $ttft float { 记录的首 token 延迟；单位秒；缺省为 nil }

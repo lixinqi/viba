@@ -41,6 +41,16 @@ def run() -> None:
 
     check("statement-fold" in rules_of("long_sum.viba"),
           "a long one-line sum is not folded")
+    check("field-hint-inline" in rules_of("field_hint_split.viba"),
+          "a field's hint wrapped onto its own line is reported")
+    check(lint_source((CASES / "field_hint_split.viba").read_text(),
+                      "field_hint_split.viba")[0].rule == "field-hint-inline",
+          "the wrapped hint is the first thing said about the file")
+    joined = fixed("field_hint_split.viba")
+    check("* $api_time (float | nil) { 记录的服务处理耗时；单位秒；缺省为 nil }" in joined,
+          f"the fixer puts the hint back on the field's line: {joined!r}")
+    check(lint_source(joined, "fixed.viba") == [],
+          "the joined fields have no violations")
     for name in ("inline_sum.viba", "short_sum_expression.viba"):
         check(lint_source((CASES / name).read_text(), name) == [],
               f"a short sum stays on one line: {name}")

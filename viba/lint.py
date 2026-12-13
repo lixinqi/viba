@@ -278,13 +278,19 @@ def _statement_kind(block: Sequence[_Line]) -> Optional[str]:
 
 
 def _short_chain(kind: str, text: str, line_text: str) -> bool:
-    """A `|` / `<-` / `<<` chain short enough to stay on one line."""
+    """A `|` / `<-` / `<<` chain short enough to stay on one line.
+
+    A field's hint is prose, not part of its type: it does not count toward the
+    line, so `* $name (float | nil) { … }` keeps the sum on one line however
+    long the hint is.
+    """
     operator = SHORT_CHAIN_OPERATOR_BY_KIND.get(kind)
     if operator is None:
         return False
     links = _split_links(text) if kind == "exponent" else None
     count = len(links) - 1 if links is not None else text.count(operator)
-    return count < SHORT_CHAIN_OPERATORS and len(line_text) < SHORT_CHAIN_CHARS
+    code = line_text.split("{", 1)[0]
+    return count < SHORT_CHAIN_OPERATORS and len(code) < SHORT_CHAIN_CHARS
 
 
 def _first_token(text: str) -> str:
@@ -441,6 +447,7 @@ def _lint_lines(lines: Sequence[_Line], path: str) -> List[Violation]:
                           f"cannot parse: {exc.msg}")]
     found: List[Violation] = _check_chain_indent(lines, path)
     found.extend(_check_expression_folds(lines, path))
+    found.extend(_check_field_hints(lines, path))
     documented = _documentation_mask([line.text for line in lines])
     for statement in _statements(lines):
         block = lines[statement.start:statement.end]
@@ -1620,6 +1627,28 @@ def _reindent_expression_blocks(lines: Sequence[str]) -> List[str]:
     return out
 
 
+def _check_field_hints(lines: Sequence[_Line], path: str) -> List[Violation]:
+    """A field's hint stands on the field's line: `* $name $type { hint }`.
+
+    The hint of a field is part of the field's type (`$name $type { hint }` is
+    `$name ($type * { hint })`), so it belongs on the line the field is on; a
+    hint wrapped onto a line of its own reads as a member of its own.
+    """
+    found: List[Violation] = []
+    previous_field: Optional[int] = None
+    for line in lines:
+        stripped = line.text.lstrip()
+        if stripped.startswith("{"):
+            if previous_field is not None:
+                found.append(Violation(
+                    path, line.number, 1, "field-hint-inline",
+                    "the hint of a field stands on the field's line"))
+            previous_field = None
+            continue
+        previous_field = line.number if stripped.startswith("* ") else None
+    return found
+
+
 def _check_expression_folds(lines: Sequence[_Line], path: str) -> List[Violation]:
     """A compound expression in `(...)` must fold; a tag-only chain does not."""
     found: List[Violation] = []
@@ -1781,9 +1810,26 @@ def _fold_expressions(lines: Sequence[str]) -> List[str]:
     return out
 
 
+def _join_field_hints(lines: Sequence[str]) -> List[str]:
+    """The lines with every field's hint put back on the field's line."""
+    out: List[str] = []
+    previous_field: Optional[int] = None
+    for text in lines:
+        stripped = text.strip()
+        if stripped.startswith("{") and previous_field is not None:
+            out[previous_field] = out[previous_field].rstrip() + " " + stripped
+            previous_field = None
+            continue
+        out.append(text)
+        previous_field = len(out) - 1 if text.lstrip().startswith("* ") else None
+    return out
+
+
 def _fix_source_report(source: str, path: str = "<source>") -> Tuple[str, List[int]]:
     """Rewrite the fixable statements; answer the lines left alone for a hint."""
-    lines = [_Line(text, index + 1) for index, text in enumerate(source.splitlines())]
+    trailing = "\n" if source.endswith("\n") else ""
+    lines = [_Line(text, index + 1)
+             for index, text in enumerate(_join_field_hints(source.splitlines()))]
     while True:
         unfolded = _unfold_short_sums([line.text for line in lines])
         if unfolded is None:
@@ -1807,7 +1853,6 @@ def _fix_source_report(source: str, path: str = "<source>") -> Tuple[str, List[i
         cursor = statement.end
     out.extend(line.text for line in lines[cursor:])
     fixed = "\n".join(out)
-    trailing = "\n" if source.endswith("\n") else ""
     for _ in range(8):
         reindented = _reindent_expression_blocks(fixed.splitlines())
         folded = _fold_expressions(reindented)
