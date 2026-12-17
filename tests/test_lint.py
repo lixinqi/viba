@@ -47,8 +47,10 @@ def run() -> None:
                       "field_hint_split.viba")[0].rule == "field-hint-inline",
           "the wrapped hint is the first thing said about the file")
     joined = fixed("field_hint_split.viba")
-    check("* $api_time (float | nil) { 记录的服务处理耗时；单位秒；缺省为 nil }" in joined,
-          f"the fixer puts the hint back on the field's line: {joined!r}")
+    check("* $api_time (float | nil)  {\n" in joined,
+          f"the fixer puts the hint back on the field's line, aligned: {joined!r}")
+    check("                             }" in joined,
+          f"the long hint wraps under its `{{`: {joined!r}")
     check(lint_source(joined, "fixed.viba") == [],
           "the joined fields have no violations")
     for name in ("inline_sum.viba", "short_sum_expression.viba"):
@@ -149,6 +151,31 @@ def run() -> None:
           "field comments must share a column")
     check("field-comments" not in rules_of("good.viba"),
           "aligned field comments are not reported")
+    check("field-hints" in rules_of("field_hints.viba"),
+          "the fields' hints must share a column")
+    check("hint-wrap" in rules_of("hint_wrap.viba"),
+          "a field's hint too long for one line is reported")
+    wrapped = fixed("hint_wrap.viba")
+    check("  * $b str  {\n" in wrapped,
+          f"the fixer wraps the long hint, keeping the `{{`: {wrapped!r}")
+    check("              这一条记录的名字" in wrapped and "\n            }\n" in wrapped,
+          f"the hint's text stands two past the `{{`, the `}}` under it: {wrapped!r}")
+    check(lint_source(wrapped, "fixed.viba") == [],
+          "the wrapped hint has no violations")
+    check(fix_source(wrapped) == wrapped, "the wrapped hint is a fixed point")
+    oneof_hint = "X =\n    Oneof { 两种结果 }\n  | A\n  | B\n"
+    check("sum-head" in [v.rule for v in lint_source(oneof_hint)],
+          "a Oneof carries no hint")
+    check(lint_source(oneof_hint.replace("Oneof { 两种结果 }", "Oneof")) == [],
+          "a Oneof on a line of its own is fine")
+    aligned = fixed("field_hints.viba")
+    check("Object                    { 一条记录 }" in aligned
+          and "  * $id int                   { 记录号 }" in aligned
+          and "  * $frames list[StackFrame]  { 从外到内的帧链 }" in aligned,
+          f"the fixer pads the hints to one column: {aligned!r}")
+    check(lint_source(aligned, "fixed.viba") == [],
+          "the aligned hints have no violations")
+    check(fix_source(aligned) == aligned, "the aligned hints are a fixed point")
 
     check("parse" in rules_of("parse_error.viba"),
           "a source that does not parse is reported")

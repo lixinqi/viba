@@ -178,6 +178,67 @@ def _scan_line(text: str) -> Tuple[str, str, Optional[str]]:
     return text, "", None
 
 
+def _hint_column(text: str) -> Optional[int]:
+    """The column of the hint block's opening `{` on a field's line, or None.
+
+    The hint that belongs to the field is the `{` at the top level of the line:
+    one inside the type's brackets (`list[int { … }]`) is the type's own hint
+    and is skipped with its block.
+    """
+    depth = 0
+    quote: Optional[str] = None
+    index = 0
+    while index < len(text):
+        if quote is not None:
+            if text.startswith(quote, index):
+                index += len(quote)
+                quote = None
+            else:
+                index += 1
+            continue
+        char = text[index]
+        if char in "'\"":
+            quote = char * 3 if text.startswith(char * 3, index) else char
+            index += len(quote)
+            continue
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif char == "{":
+            if depth == 0:
+                return index
+            balance = 1
+            index += 1
+            while index < len(text) and balance:
+                if text.startswith("{", index):
+                    balance += 1
+                elif text.startswith("}", index):
+                    balance -= 1
+                index += 1
+            continue
+        index += 1
+    return None
+
+
+def _hint_span(text: str) -> Optional[Tuple[int, int]]:
+    """(the `{` column, the `}` column) of the hint block on a field's line."""
+    column = _hint_column(text)
+    if column is None:
+        return None
+    balance = 1
+    index = column + 1
+    while index < len(text) and balance:
+        if text[index] == "{":
+            balance += 1
+        elif text[index] == "}":
+            balance -= 1
+        index += 1
+    if balance:
+        return None
+    return column, index - 1
+
+
 def _code_lines(lines: Sequence[_Line], start_index: int = 0) -> List[_Code]:
     """The code lines, leaving out comments, hint text and multi-line strings."""
     out: List[_Code] = []
@@ -343,10 +404,8 @@ def _check_sum(statement: _Statement, body: Sequence[_Code], path: str,
         found.append(Violation(path, head.number, head.indent + 1, "sum-head",
                                "a sum statement must be led by `Oneof`"))
     elif head.stripped != "Oneof":
-        rest = head.stripped[len("Oneof"):].strip()
-        if not rest.startswith("{"):
-            found.append(Violation(path, head.number, head.indent + 1, "sum-head",
-                                   "the `Oneof` head must be on a line of its own"))
+        found.append(Violation(path, head.number, head.indent + 1, "sum-head",
+                               "the `Oneof` head must be on a line of its own"))
     else:
         pipes = [code for code in body[1:]
                  if code.stripped.startswith("|") and code.indent == INDENT]
@@ -436,6 +495,47 @@ def _check_field_comments(body: Sequence[_Code], path: str) -> List[Violation]:
     return []
 
 
+def _check_field_hint_columns(body: Sequence[_Code], path: str) -> List[Violation]:
+    """A type's head and its fields start their hint blocks in the same column."""
+    columns = []
+    for position, code in enumerate(body):
+        is_head = position == 0
+        if not is_head and (code.indent != INDENT
+                            or _first_token(code.stripped) not in ("|", "*")):
+            continue
+        if code.stripped[1:].strip().startswith("{"):
+            continue                    # a hint member of its own, not a field's
+        column = _hint_column(code.text)
+        if column is not None:
+            columns.append((code.number, column + 1))
+    if len(columns) < 2:
+        return []
+    wanted = columns[0][1]
+    for number, column in columns[1:]:
+        if column != wanted:
+            return [Violation(path, number, column, "field-hints",
+                              "the fields' hints must share a column")]
+    return []
+
+
+def _check_hint_wraps(body: Sequence[_Code], path: str) -> List[Violation]:
+    """A field's hint that does not fit one line wraps after its `{`."""
+    found: List[Violation] = []
+    for position, code in enumerate(body):
+        if position and (code.indent != INDENT
+                         or _first_token(code.stripped) not in ("|", "*")):
+            continue
+        if code.stripped[1:].strip().startswith("{"):
+            continue
+        text = code.text
+        span = _hint_span(text)
+        if span is not None and len(text) > SHORT_CHAIN_CHARS:
+            found.append(Violation(
+                path, code.number, span[0] + 1, "hint-wrap",
+                "the hint is too long for one line: wrap it after its `{`"))
+    return found
+
+
 def lint_source(source: str, path: str = "<source>") -> List[Violation]:
     """The layout violations of one viba source."""
     lines = [_Line(text, index + 1) for index, text in enumerate(source.splitlines())]
@@ -481,6 +581,8 @@ def _lint_lines(lines: Sequence[_Line], path: str) -> List[Violation]:
             found.extend(_check_partial(statement, body, path, start_line))
         if kind in ("sum", "product"):
             found.extend(_check_field_comments(body, path))
+            found.extend(_check_field_hint_columns(body, path))
+            found.extend(_check_hint_wraps(body, path))
     return found
 
 
@@ -1383,7 +1485,7 @@ def _fix_statement_prefixes(lines: Sequence[_Line],
     head = body[0]
     stripped = head.stripped
     if kind == "sum":
-        if not stripped.startswith("Oneof"):
+        if stripped != "Oneof":
             return None
     elif kind == "product":
         if (stripped.startswith("$") or stripped == "Oneof"
@@ -1934,11 +2036,58 @@ def _join_field_hints(lines: Sequence[str]) -> List[str]:
     return out
 
 
+def _align_field_hints(lines: Sequence[str]) -> List[str]:
+    """Pad the gap before each hint block so a type's head and fields start
+    theirs in the same column: the widest of them plus two spaces."""
+    out = list(lines)
+    marked = [_Line(text, index + 1) for index, text in enumerate(out)]
+    for statement in _statements(marked):
+        block = marked[statement.start:statement.end]
+        if _statement_kind(block) not in ("sum", "product") or not statement.body:
+            continue
+        group = []
+        for code in statement.body:
+            if code.stripped[1:].strip().startswith("{"):
+                continue                # a hint member of its own
+            position = code.number - 1
+            column = _hint_column(out[position])
+            if column is not None:
+                before = out[position][:column].rstrip()
+                group.append((position, column, before))
+        if len(group) < 2:
+            continue
+        wanted = max(len(before) for _position, _column, before in group) + 2
+        for position, column, before in group:
+            gap = wanted - len(before)
+            out[position] = before + " " * gap + out[position][column:]
+    return out
+
+
+def _wrap_field_hints(lines: Sequence[str]) -> List[str]:
+    """A field's hint too long for its line wraps after the `{`: the `{` keeps
+    its column, the text stands two past it on the next line, the `}` is under
+    the `{`."""
+    out: List[str] = []
+    for text in lines:
+        span = _hint_span(text)
+        if span is None or len(text) <= SHORT_CHAIN_CHARS:
+            out.append(text)
+            continue
+        open_index, close_index = span
+        content = text[open_index + 1:close_index].strip()
+        out.append(text[:open_index] + "{")
+        out.append(" " * (open_index + INDENT) + content)
+        out.append(" " * open_index + "}" + text[close_index + 1:])
+    return out
+
+
 def _fix_source_report(source: str, path: str = "<source>") -> Tuple[str, List[int]]:
     """Rewrite the fixable statements; answer the lines left alone for a hint."""
     trailing = "\n" if source.endswith("\n") else ""
     lines = [_Line(text, index + 1)
-             for index, text in enumerate(_join_field_hints(source.splitlines()))]
+             for index, text in enumerate(
+                 _wrap_field_hints(
+                     _align_field_hints(_join_field_hints(source.splitlines()))))]
     while True:
         unfolded = _unfold_short_sums([line.text for line in lines])
         if unfolded is None:

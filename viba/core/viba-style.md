@@ -89,8 +89,10 @@ Request`（这个参数是什么）或 `$d int`（哪个 d？）。
 ```viba
 ExternalOnlyPublic =
      tagged[__type__, Object]
-  * $statement str { 外部只依赖 public，types/apis 是内部实现 }
-  * $evidence str { 原话：外部只能依赖 public }
+  * $statement str  {
+                     外部只依赖 public，types/apis 是内部实现
+                    }
+  * $evidence str   { 原话：外部只能依赖 public }
   * { 正例见 examples/ExternalOnlyPublic/positive }
 ```
 

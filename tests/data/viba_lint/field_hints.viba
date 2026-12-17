@@ -1,0 +1,5 @@
+Record =
+    Object { 一条记录 }
+  * $id int { 记录号 }
+  * $name str { 名字 }
+  * $frames list[StackFrame] { 从外到内的帧链 }
