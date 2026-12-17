@@ -158,7 +158,7 @@ def run() -> None:
     wrapped = fixed("hint_wrap.viba")
     check("  * $b str  {\n" in wrapped,
           f"the fixer wraps the long hint, keeping the `{{`: {wrapped!r}")
-    check("              这一条记录的名字" in wrapped and "\n            }\n" in wrapped,
+    check("              这一条记录的说明" in wrapped and "\n            }\n" in wrapped,
           f"the hint's text stands two past the `{{`, the `}}` under it: {wrapped!r}")
     check(lint_source(wrapped, "fixed.viba") == [],
           "the wrapped hint has no violations")

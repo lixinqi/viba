@@ -1084,7 +1084,7 @@ B = A
 env = $try_compact << args.env << 32
 ```
 
-细节与量到的数在 [`tests/test_interpreter_compaction.py`](../../tests/test_interpreter_compaction.py)。
+细节与测量到的数值在 [`tests/test_interpreter_compaction.py`](../../tests/test_interpreter_compaction.py)。
 
 ## 把一次调用落成可执行的：`__dyn_call__`
 
