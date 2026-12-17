@@ -4,6 +4,6 @@
 
 ```viba
 Session =
-    Object
+    Object { 一次会话 }
   * $id SessionId
 ```

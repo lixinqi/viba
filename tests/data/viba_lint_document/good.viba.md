@@ -12,7 +12,7 @@ new_session =
 
 ```viba
 Session =
-    Object
+    Object { 一次会话 }
   * $id (
         SessionId
       * { the session's id }

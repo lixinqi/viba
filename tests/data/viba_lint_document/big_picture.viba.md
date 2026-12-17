@@ -3,13 +3,14 @@
 ## `Mesh`
 
 ```viba
-Mesh = Object
+Mesh =
+    Object { 网格 }
 ```
 
 ## `DTensor`
 
 ```viba
-DTensor = Mesh | Replicated
+DTensor = Mesh { 一张张量 } | Replicated
 ```
 
 ## `Replicated`

@@ -70,6 +70,7 @@ from viba.viba_ast.nodes import (
     Sum,
     SumChain,
     Tagged,
+    TypeApp,
     TypeDefinition,
     TypeRef,
 )
@@ -342,8 +343,10 @@ def _check_sum(statement: _Statement, body: Sequence[_Code], path: str,
         found.append(Violation(path, head.number, head.indent + 1, "sum-head",
                                "a sum statement must be led by `Oneof`"))
     elif head.stripped != "Oneof":
-        found.append(Violation(path, head.number, head.indent + 1, "sum-head",
-                               "the `Oneof` head must be on a line of its own"))
+        rest = head.stripped[len("Oneof"):].strip()
+        if not rest.startswith("{"):
+            found.append(Violation(path, head.number, head.indent + 1, "sum-head",
+                                   "the `Oneof` head must be on a line of its own"))
     else:
         pipes = [code for code in body[1:]
                  if code.stripped.startswith("|") and code.indent == INDENT]
@@ -635,6 +638,44 @@ def _product_fields(tree) -> List[Tagged]:
     return fields
 
 
+def _type_heads(tree) -> List[tuple]:
+    """(name, carries a hint) for every definition whose body is a product, a
+    sum or the unit: a type's head is its `Object`, `tagged[...]`, its `Oneof`
+    or the first summand of a sum, and its hint is the hint right after it."""
+    heads = []
+    for statement in getattr(tree, "body", ()):
+        if not isinstance(statement, (TypeDefinition, GenericDefinition)):
+            continue
+        body = statement.body
+        if isinstance(body, (Sum, SumChain)):
+            # A sum carries no hint by default: `Oneof` is the interpreter's
+            # own head, not a thing the reader needs explained.
+            continue
+        if isinstance(body, (Product, ProductChain)):
+            elements = product_elements(body)
+            head = elements[0] if elements else None
+            hint = (elements[1] if len(elements) > 1
+                    and isinstance(elements[1], HintBlock) else None)
+        elif isinstance(body, TypeRef) and body.name in ("Object", "Oneof"):
+            head, hint = body, None
+        elif isinstance(body, TypeApp):
+            head, hint = body, None
+        else:
+            continue
+        if head is None:
+            continue
+        heads.append((statement.name, hint is not None))
+    return heads
+
+
+def _head_line(block: Sequence[Tuple[str, int]], equals: Sequence[int]) -> int:
+    """The line of the type's head: the first line under the `=` line."""
+    for _text, at in block:
+        if equals and at > equals[0]:
+            return at
+    return block[0][1] if block else 1
+
+
 def _field_documented(field: Tagged) -> bool:
     """Whether a field carries a comment: `$name $type { comment }`, the sugar
     for `$name ($type * { comment })`."""
@@ -710,6 +751,8 @@ def _document_definitions(blocks) -> List[Tuple[str, int, Set[str]]]:
             params = set(getattr(statement, "generic_params", ()) or ())
             refs = {node.name for node in viba_ast.walk(statement.body)
                     if isinstance(node, TypeRef)}
+            refs |= {node.constructor for node in viba_ast.walk(statement.body)
+                     if isinstance(node, TypeApp)}
             found.append((statement.name, line, refs - params - {statement.name}))
     return found
 
@@ -865,6 +908,56 @@ def _reorder_sections(source: str) -> str:
     return "\n".join(out) + ("\n" if source.endswith("\n") else "")
 
 
+def _order_code_definitions(text: str) -> str:
+    """The same block with its definitions in big-picture-first order."""
+    lines = text.splitlines()
+    try:
+        tree = viba_ast.parse(text if text.endswith("\n") else text + "\n")
+    except SyntaxError:
+        return text
+    statements = list(tree.body)
+    if len(statements) < 2 or not all(
+            isinstance(statement, (TypeDefinition, GenericDefinition))
+            for statement in statements):
+        return text
+    names = [statement.name for statement in statements]
+    edges = set()
+    for first, statement in enumerate(statements):
+        used = {node.name for node in viba_ast.walk(statement.body)
+                if isinstance(node, TypeRef)}
+        used |= {node.constructor for node in viba_ast.walk(statement.body)
+                 if isinstance(node, TypeApp)}
+        for second, name in enumerate(names):
+            if first != second and name in used:
+                edges.add((first, second))
+    order = _big_first_order(len(statements), edges)
+    if order == list(range(len(statements))):
+        return text
+    starts = [statement.lineno - 1 for statement in statements]
+    ends = starts[1:] + [len(lines)]
+    pieces = [lines[starts[index]:ends[index]] for index in range(len(statements))]
+    for piece in pieces:
+        while piece and not piece[-1].strip():
+            piece.pop()
+    out = list(lines[:starts[0]])
+    for position, index in enumerate(order):
+        if position:
+            out.append("")
+        out.extend(pieces[index])
+    return "\n".join(out)
+
+
+def _reorder_block_definitions(source: str) -> str:
+    """The same document with each block's definitions in big-picture-first order."""
+    document = source.splitlines()
+    for first, end, content in reversed(_viba_blocks(source)):
+        text = "\n".join(line for line, _at in content) + "\n"
+        reordered = _order_code_definitions(text)
+        if reordered != text.rstrip("\n"):
+            document[first:end] = (reordered + "\n").splitlines()
+    return "\n".join(document) + ("\n" if source.endswith("\n") else "")
+
+
 def check_document(source: str, path: str = "<markdown>",
                    one_assignment: bool = True,
                    split_imports_and_assignments: bool = True,
@@ -961,6 +1054,22 @@ def check_document(source: str, path: str = "<markdown>",
                 f"the field {field.tag} is written "
                 f"`$name $type {{ comment }}` "
                 f"(or `$name ($type * {{ comment }})`)"))
+    for heading, block in blocks:
+        equals, _imports = _top_level(block)
+        if not equals:
+            continue
+        code = "\n".join(line for line, _at in block) + "\n"
+        try:
+            tree = viba_ast.parse(code)
+        except SyntaxError:
+            continue
+        for name, carries_hint in _type_heads(tree):
+            if carries_hint:
+                continue
+            found.append(Violation(
+                path, _head_line(block, equals), 1, "document-head",
+                f"the type {name} says what it is in a hint after its head "
+                f"(`Object {{ … }}`)"))
     for (number, text), names in heading_names.items():
         for name in sorted(names):
             if _bare_in(text, name):
@@ -1274,7 +1383,7 @@ def _fix_statement_prefixes(lines: Sequence[_Line],
     head = body[0]
     stripped = head.stripped
     if kind == "sum":
-        if stripped != "Oneof":
+        if not stripped.startswith("Oneof"):
             return None
     elif kind == "product":
         if (stripped.startswith("$") or stripped == "Oneof"
@@ -1874,6 +1983,7 @@ def fix_markdown_report(source: str,
     """Rewrite the `viba` blocks of a document; the prose and fences stay."""
     if present_big_picture_first:
         source = _reorder_sections(source)
+        source = _reorder_block_definitions(source)
     document = source.splitlines()
     skipped: List[int] = []
     for first, end, content in reversed(_viba_blocks(source)):

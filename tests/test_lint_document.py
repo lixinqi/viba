@@ -1,6 +1,6 @@
 """viba_lint：`.viba.md` 这种写法的 viba 代码。
 
-`.viba.md` 按扩展名自动认：代码块照版式规则查，另外查这份写法自己的结构。结构那四条只有
+`.viba.md` 按扩展名自动认：代码块照版式规则查，另外查这份写法自己的结构。结构那几条只有
 检查，没有 `--fix`。用例是 `tests/data/viba_lint_document/` 下的文档。
 
     python3 tests/test_lint_document.py
@@ -82,6 +82,37 @@ def run() -> None:
           "the name diagnostic is on the definition's line")
     check(rules_of("bad_field.viba.md") == ["document-field"],
           "a field without a comment is reported")
+    check(rules_of("bad_head.viba.md") == ["document-head"],
+          "a type whose head carries no hint is reported")
+    sum_doc = ("# `a.viba`\n\n## `Result`\n\n```viba\nResult =\n"
+               "    Oneof\n  | Ok\n  | Err\n```\n")
+    check("document-head" not in [v.rule for v in check_document(sum_doc)],
+          "Oneof needs no hint by default")
+    one_block = ("# `a.viba`\n\n## `Everything`\n\n```viba\n"
+                 "Foo =\n    Object { 一种东西 }\n  * $x int { 数量 }\n\n"
+                 "FooBar =\n    Object { 两种东西放在一起 }\n"
+                 "  * $f Foo { 第一种 }\n```\n")
+    check([v.rule for v in check_document(one_block, one_assignment=False)]
+          == ["document-order"],
+          "one block's definitions are checked in big-picture-first order")
+    reordered = fix_markdown(one_block)
+    check(reordered.index("FooBar =") < reordered.index("Foo ="),
+          "the fixer moves the big picture above its dependency inside the block")
+    check("一种东西" in reordered and "两种东西放在一起" in reordered,
+          "the fixer only moves the definitions; the hints stay")
+    check(check_document(reordered, one_assignment=False) == [],
+          "the reordered block has no violations")
+    generic_use = ("# `a.viba`\n\n## `Foo`\n\n```viba\nFoo = Object { 一种东西 }\n```\n\n"
+                   "## `List`\n\n```viba\nList = Oneof | Foo | nil\n```\n\n"
+                   "## `FooBar`\n\n```viba\nFooBar = List[Foo] { 一种列表 }\n```\n")
+    check([v.rule for v in check_document(generic_use)]
+          == ["document-order", "document-order", "document-order"],
+          "a generic application's name is a use too")
+    moved = fix_markdown(generic_use)
+    check(moved.index("## `FooBar`") < moved.index("## `List`") < moved.index("## `Foo`"),
+          "the fixer puts the generic's definition right after the application")
+    check(violations_of("bad_head.viba.md")[0].line == 7,
+          "the head diagnostic is on the type's head line")
     check(violations_of("bad_field.viba.md")[0].line == 8,
           "the field diagnostic is on the field's line")
     check(violations_of("hint_equals.viba.md") == [],
